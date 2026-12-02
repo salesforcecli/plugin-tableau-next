@@ -1,0 +1,82 @@
+{
+  "name": "NUT_RoundTrip",
+  "label": "NUT round trip",
+  "customConfig": {
+    "queryCacheEnabled": true,
+    "queryCacheStaleness": "30min"
+  },
+  "style": {
+    "widgetStyle": {
+      "borderEdges": []
+    }
+  },
+  "widgets": {
+    "text_1": {
+      "type": "text",
+      "actions": [],
+      "name": "text_1",
+      "parameters": {
+        "conditionalFormattingRules": [],
+        "content": [
+          {
+            "insert": "Created by the dashboard round trip NUT. Deleted when the test ends.",
+            "rules": []
+          },
+          {
+            "attributes": {
+              "align": "left"
+            },
+            "insert": "\n",
+            "rules": []
+          }
+        ],
+        "receiveFilterSource": {
+          "filterMode": "all",
+          "publishers": [],
+          "widgetIds": []
+        },
+        "receiveParameterSource": {
+          "parameterMode": "all",
+          "publishers": []
+        },
+        "verticalAlignment": "top",
+        "widgetStyle": {
+          "backgroundColor": "--slds-g-color-palette-neutral-100",
+          "borderColor": "--slds-g-color-palette-neutral-40",
+          "borderEdges": [],
+          "borderRadius": 0,
+          "borderWidth": 1
+        }
+      }
+    }
+  },
+  "layouts": [
+    {
+      "columnCount": 48,
+      "maxWidth": 1200,
+      "name": "default",
+      "pages": [
+        {
+          "label": "Page 1",
+          "name": "36ae3df5-2223-4b13-963a-3d0c40ce95a6",
+          "widgets": [
+            {
+              "colspan": 8,
+              "column": 5,
+              "name": "text_1",
+              "row": 7,
+              "rowspan": 2
+            }
+          ]
+        }
+      ],
+      "rowHeight": 20,
+      "style": {
+        "backgroundColor": "--slds-g-color-palette-neutral-100",
+        "cellSpacingX": 4,
+        "cellSpacingY": 4,
+        "gutterColor": "--slds-g-color-palette-neutral-95"
+      }
+    }
+  ]
+}

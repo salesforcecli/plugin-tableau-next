@@ -1,0 +1,2 @@
+# Message files are joined with \n in code; keep them LF on every OS (Windows checks out CRLF otherwise).
+messages/** text eol=lf

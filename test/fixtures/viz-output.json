@@ -1,0 +1,319 @@
+{
+  "createdBy": {
+    "id": "005000000000000AAA",
+    "name": "Admin User"
+  },
+  "createdDate": "2026-10-05T23:53:40.000Z",
+  "dataSource": {
+    "id": "2SMEE0000007m6L4AQ",
+    "label": "Account",
+    "name": "Account_872",
+    "type": "SemanticModel",
+    "url": "/services/data/v68.0/ssot/semantic/models/Account_872"
+  },
+  "fields": {
+    "F1": {
+      "displayCategory": "Discrete",
+      "fieldName": "Account_Type",
+      "id": "1HbEE000000Ah6v0AC",
+      "objectName": "Account",
+      "role": "Dimension",
+      "type": "Field"
+    },
+    "F5": {
+      "displayCategory": "Continuous",
+      "fieldName": "Account_Type",
+      "function": "Count",
+      "id": "1HbEE000000Ah6w0AC",
+      "objectName": "Account",
+      "role": "Measure",
+      "type": "Field"
+    }
+  },
+  "id": "1AKEE000000OiG14AK",
+  "interactions": [],
+  "label": "Account viz",
+  "lastModifiedBy": {
+    "id": "005000000000000AAA",
+    "name": "Admin User"
+  },
+  "lastModifiedDate": "2026-10-05T23:53:40.000Z",
+  "name": "Account_viz",
+  "permissions": {
+    "delete": true,
+    "edit": true,
+    "share": true,
+    "view": true
+  },
+  "sourceVersion": {
+    "major": 68,
+    "minor": 6
+  },
+  "targetVersion": {
+    "major": 68,
+    "minor": 0
+  },
+  "view": {
+    "id": "1HaEE00000032y90AA",
+    "isOriginal": true,
+    "label": "default",
+    "name": "Account_viz_default",
+    "viewSpecification": {
+      "filter": {
+        "filters": []
+      },
+      "sortOrders": {
+        "columns": [],
+        "fields": {},
+        "rows": []
+      },
+      "style": {
+        "headers": {
+          "columns": {
+            "sizing": {
+              "fieldHeight": {}
+            }
+          },
+          "rows": {
+            "sizing": {
+              "fieldWidth": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "visualSpecification": {
+    "columns": ["F1"],
+    "forecasts": {},
+    "layout": "Vizql",
+    "legends": {},
+    "marks": {
+      "fields": {},
+      "headers": {
+        "encodings": [],
+        "isAutomatic": true,
+        "stack": {
+          "isAutomatic": true,
+          "isStacked": false
+        },
+        "type": "Text"
+      },
+      "panes": {
+        "encodings": [],
+        "isAutomatic": true,
+        "stack": {
+          "isAutomatic": true,
+          "isStacked": true
+        },
+        "type": "Bar"
+      }
+    },
+    "measureValues": [],
+    "referenceLines": {},
+    "rows": ["F5"],
+    "style": {
+      "axis": {
+        "fields": {
+          "F5": {
+            "isVisible": true,
+            "isZeroLineVisible": true,
+            "range": {
+              "includeZero": true,
+              "type": "Auto"
+            },
+            "scale": {
+              "format": {
+                "numberFormatInfo": {
+                  "decimalPlaces": 2,
+                  "displayUnits": "Auto",
+                  "includeThousandSeparator": true,
+                  "negativeValuesFormat": "Auto",
+                  "prefix": "",
+                  "suffix": "",
+                  "type": "NumberShort"
+                }
+              }
+            },
+            "ticks": {
+              "majorTicks": {
+                "type": "Auto"
+              },
+              "minorTicks": {
+                "type": "Auto"
+              }
+            }
+          }
+        }
+      },
+      "encodings": {
+        "fields": {
+          "F5": {
+            "defaults": {
+              "format": {
+                "numberFormatInfo": {
+                  "decimalPlaces": 2,
+                  "displayUnits": "Auto",
+                  "includeThousandSeparator": true,
+                  "negativeValuesFormat": "Auto",
+                  "prefix": "",
+                  "suffix": "",
+                  "type": "Number"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fieldLabels": {
+        "columns": {
+          "showDividerLine": false,
+          "showLabels": true
+        },
+        "rows": {
+          "showDividerLine": false,
+          "showLabels": true
+        }
+      },
+      "fit": "Standard",
+      "fonts": {
+        "actionableHeaders": {
+          "color": "--slds-g-color-palette-electric-blue-40",
+          "size": 13
+        },
+        "axisTickLabels": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        },
+        "fieldLabels": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        },
+        "headers": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        },
+        "legendLabels": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        },
+        "markLabels": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        },
+        "marks": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        }
+      },
+      "headers": {
+        "columns": {
+          "mergeRepeatedCells": true,
+          "showIndex": false,
+          "sizing": {
+            "fieldHeight": {}
+          }
+        },
+        "fields": {
+          "F1": {
+            "hiddenValues": [],
+            "isVisible": true,
+            "showMissingValues": false,
+            "textDirection": "Horizontal"
+          }
+        },
+        "rows": {
+          "mergeRepeatedCells": true,
+          "showIndex": false,
+          "sizing": {
+            "fieldWidth": {}
+          }
+        }
+      },
+      "lines": {
+        "axisLine": {
+          "color": "--slds-g-color-palette-neutral-80"
+        },
+        "fieldLabelDividerLine": {
+          "color": "--slds-g-color-palette-neutral-80"
+        },
+        "separatorLine": {
+          "color": "--slds-g-color-palette-neutral-80"
+        },
+        "zeroLine": {
+          "color": "--slds-g-color-palette-neutral-80"
+        }
+      },
+      "marks": {
+        "fields": {},
+        "headers": {
+          "color": {
+            "color": ""
+          },
+          "isAutomaticOpacity": true,
+          "isAutomaticSize": true,
+          "label": {
+            "canOverlapLabels": false,
+            "marksToLabel": {
+              "type": "All"
+            },
+            "showMarkLabels": false,
+            "textDirection": "Horizontal"
+          },
+          "opacity": 100,
+          "range": {
+            "reverse": true
+          },
+          "size": {
+            "isAutomatic": true,
+            "type": "Pixel",
+            "value": 13
+          }
+        },
+        "panes": {
+          "color": {
+            "color": ""
+          },
+          "isAutomaticOpacity": true,
+          "isAutomaticSize": true,
+          "label": {
+            "canOverlapLabels": false,
+            "marksToLabel": {
+              "type": "All"
+            },
+            "showMarkLabels": false,
+            "textDirection": "Horizontal"
+          },
+          "opacity": 100,
+          "range": {
+            "reverse": true
+          },
+          "size": {
+            "isAutomatic": true,
+            "type": "Percentage",
+            "value": 75
+          }
+        }
+      },
+      "referenceLines": {},
+      "shading": {
+        "backgroundColor": "--slds-g-color-palette-neutral-100",
+        "banding": {
+          "rows": {
+            "color": "--slds-g-color-palette-neutral-90"
+          }
+        }
+      },
+      "showDataPlaceholder": false,
+      "title": {
+        "isVisible": true
+      }
+    }
+  },
+  "workspace": {
+    "id": "1DyEE00000016rN0AQ",
+    "label": "Ash-Sandbox-Wksp-1",
+    "name": "Ash_Sandbox_Wksp_1",
+    "url": "/services/data/v68.0/tableau/workspaces/Ash_Sandbox_Wksp_1"
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$ref": "#/definitions/TableauNextExportResult",
+  "definitions": {
+    "TableauNextExportResult": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "requested": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "$ref": "#/definitions/ExportAssetType"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["type", "name"],
+            "additionalProperties": false
+          },
+          "description": "What was asked for, in the order given: the asset flags, or the workspace."
+        },
+        "exportedAtVersion": {
+          "type": "string"
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "$ref": "#/definitions/AssetType"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["type", "name"],
+            "additionalProperties": false
+          },
+          "description": "Everything in the file, in import order: the requested assets (or the workspace's assets) plus anything added by --with-dependencies."
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["type", "name"],
+            "additionalProperties": false
+          },
+          "description": "What the target org must already have."
+        }
+      },
+      "required": ["path", "requested", "exportedAtVersion", "assets", "dependencies"],
+      "additionalProperties": false
+    },
+    "ExportAssetType": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/AssetType"
+        },
+        {
+          "type": "string",
+          "const": "Workspace"
+        }
+      ],
+      "description": "A workspace can be exported, but the file holds the assets it created rather than the workspace itself."
+    },
+    "AssetType": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "SemanticModel"
+        },
+        {
+          "$ref": "#/definitions/TableauAssetType"
+        }
+      ]
+    },
+    "TableauAssetType": {
+      "type": "string",
+      "enum": ["Visualization", "Dashboard"],
+      "description": "The assets served by the /tableau Connect resources."
+    }
+  }
+}

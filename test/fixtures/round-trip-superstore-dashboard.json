@@ -1,0 +1,281 @@
+{
+  "label": "NUT Superstore dashboard",
+  "name": "NUT_Superstore_Dashboard",
+  "description": "Orders, returns and regional managers on the round trip semantic model.",
+  "layouts": [
+    {
+      "columnCount": 48,
+      "maxWidth": 1200,
+      "name": "default",
+      "pages": [
+        {
+          "label": "Overview",
+          "name": "overview",
+          "widgets": [
+            {
+              "colspan": 32,
+              "column": 0,
+              "name": "header",
+              "row": 0,
+              "rowspan": 4
+            },
+            {
+              "colspan": 16,
+              "column": 32,
+              "name": "region_filter",
+              "row": 0,
+              "rowspan": 4
+            },
+            {
+              "colspan": 24,
+              "column": 0,
+              "name": "metric_sales",
+              "row": 4,
+              "rowspan": 8
+            },
+            {
+              "colspan": 24,
+              "column": 24,
+              "name": "metric_profit",
+              "row": 4,
+              "rowspan": 8
+            },
+            {
+              "colspan": 48,
+              "column": 0,
+              "name": "viz_trend",
+              "row": 12,
+              "rowspan": 16
+            },
+            {
+              "colspan": 48,
+              "column": 0,
+              "name": "viz_subcat",
+              "row": 28,
+              "rowspan": 18
+            },
+            {
+              "name": "prm_top_n",
+              "row": 46,
+              "column": 0,
+              "rowspan": 4,
+              "colspan": 12
+            },
+            {
+              "name": "prm_region",
+              "row": 46,
+              "column": 12,
+              "rowspan": 4,
+              "colspan": 12
+            },
+            {
+              "name": "btn_details",
+              "row": 46,
+              "column": 24,
+              "rowspan": 4,
+              "colspan": 12
+            }
+          ]
+        },
+        {
+          "label": "Details",
+          "name": "page_2",
+          "widgets": [
+            {
+              "colspan": 24,
+              "column": 0,
+              "name": "viz_manager",
+              "row": 0,
+              "rowspan": 18
+            },
+            {
+              "colspan": 24,
+              "column": 24,
+              "name": "viz_returns",
+              "row": 0,
+              "rowspan": 18
+            }
+          ]
+        }
+      ],
+      "rowHeight": 20,
+      "style": {
+        "backgroundColor": "--slds-g-color-palette-neutral-100",
+        "cellSpacingX": 4,
+        "cellSpacingY": 4,
+        "gutterColor": "--slds-g-color-palette-neutral-95"
+      }
+    }
+  ],
+  "widgets": {
+    "viz_returns": {
+      "type": "visualization",
+      "actions": [],
+      "name": "viz_returns",
+      "parameters": {},
+      "source": {
+        "name": "NUT_Superstore_Returns"
+      }
+    },
+    "viz_trend": {
+      "type": "visualization",
+      "actions": [],
+      "name": "viz_trend",
+      "parameters": {},
+      "source": {
+        "name": "NUT_Superstore_Trend"
+      }
+    },
+    "metric_profit": {
+      "type": "metric",
+      "actions": [],
+      "name": "metric_profit",
+      "parameters": {
+        "metricOption": {
+          "layout": {},
+          "sdmApiName": "NUT_RoundTrip_SDM"
+        }
+      },
+      "source": {
+        "name": "Total_Profit"
+      }
+    },
+    "header": {
+      "type": "text",
+      "actions": [],
+      "name": "header",
+      "parameters": {
+        "conditionalFormattingRules": [],
+        "content": [
+          {
+            "attributes": {
+              "bold": true,
+              "size": "20px"
+            },
+            "insert": "Superstore round trip",
+            "rules": []
+          },
+          {
+            "insert": "\nOrders, returns and regional managers.\n",
+            "rules": []
+          }
+        ]
+      }
+    },
+    "viz_subcat": {
+      "type": "visualization",
+      "actions": [],
+      "name": "viz_subcat",
+      "parameters": {},
+      "source": {
+        "name": "NUT_Superstore_Sub_Category"
+      }
+    },
+    "viz_manager": {
+      "type": "visualization",
+      "actions": [],
+      "name": "viz_manager",
+      "parameters": {},
+      "source": {
+        "name": "NUT_Superstore_Manager"
+      }
+    },
+    "region_filter": {
+      "type": "filter",
+      "actions": [],
+      "label": "Region",
+      "name": "region_filter",
+      "parameters": {
+        "viewType": "list",
+        "filterOption": {
+          "dataType": "Text",
+          "fieldName": "Region",
+          "objectName": "Orders",
+          "selectionType": "multiple"
+        },
+        "isLabelHidden": false
+      },
+      "source": {
+        "name": "NUT_RoundTrip_SDM"
+      }
+    },
+    "metric_sales": {
+      "type": "metric",
+      "actions": [],
+      "name": "metric_sales",
+      "parameters": {
+        "metricOption": {
+          "layout": {},
+          "sdmApiName": "NUT_RoundTrip_SDM"
+        }
+      },
+      "source": {
+        "name": "Total_Sales"
+      }
+    },
+    "prm_top_n": {
+      "type": "parameter",
+      "name": "prm_top_n",
+      "source": {
+        "name": "NUT_RoundTrip_SDM"
+      },
+      "actions": [],
+      "parameters": {
+        "parameterName": "Top_N",
+        "viewType": "slider",
+        "isLabelHidden": false
+      }
+    },
+    "prm_region": {
+      "type": "parameter",
+      "name": "prm_region",
+      "source": {
+        "name": "NUT_RoundTrip_SDM"
+      },
+      "actions": [],
+      "parameters": {
+        "parameterName": "Region_Choice",
+        "viewType": "list",
+        "isLabelHidden": false
+      },
+      "dynamicTokens": {
+        "token_0": {
+          "name": "token_0",
+          "label": "Ship speeds",
+          "type": "query",
+          "source": {
+            "name": "NUT_RoundTrip_SDM"
+          },
+          "tokenSpec": {
+            "fieldName": "Ship_Speed",
+            "fieldType": "Dimension",
+            "projectionType": "Array",
+            "noResultValue": "[/ No Data]"
+          }
+        }
+      }
+    },
+    "btn_details": {
+      "type": "button",
+      "name": "btn_details",
+      "actions": [
+        {
+          "actionType": "navigate",
+          "eventType": "click",
+          "parameters": {
+            "destination": {
+              "type": "page",
+              "target": "page_2"
+            }
+          }
+        }
+      ],
+      "parameters": {
+        "text": "Details",
+        "alignmentX": "center",
+        "alignmentY": "center",
+        "fontSize": 14
+      }
+    }
+  }
+}

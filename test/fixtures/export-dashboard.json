@@ -1,0 +1,77 @@
+{
+  "customConfig": {
+    "queryCacheEnabled": true,
+    "queryCacheStaleness": "30min"
+  },
+  "id": "0Trxx0000004C92CAE",
+  "label": "Opportunity Product Dashboard",
+  "lastModifiedDate": "2026-10-04T17:31:20.000Z",
+  "layouts": [
+    {
+      "columnCount": 48,
+      "id": "0Wnxx000000009hCAA",
+      "maxWidth": 1200,
+      "name": "default",
+      "pages": [
+        {
+          "id": "0khxx00000000BJAAY",
+          "label": "Page 1",
+          "name": "6091e01a-f540-4769-95a3-363684d99901",
+          "widgets": [
+            {
+              "colspan": 33,
+              "column": 7,
+              "id": "0Wmxx000000009hCAA",
+              "name": "visualization_1",
+              "row": 5,
+              "rowspan": 13
+            }
+          ]
+        }
+      ],
+      "rowHeight": 20,
+      "style": {
+        "backgroundColor": "--slds-g-color-palette-neutral-100",
+        "cellSpacingX": 4,
+        "cellSpacingY": 4,
+        "gutterColor": "--slds-g-color-palette-neutral-95"
+      }
+    }
+  ],
+  "name": "Opportunity_Product_Dashboard",
+  "style": {
+    "widgetStyle": {
+      "borderEdges": []
+    }
+  },
+  "widgets": {
+    "visualization_1": {
+      "actions": [],
+      "id": "0Wdxx000000009hCAA",
+      "name": "visualization_1",
+      "parameters": {
+        "receiveFilterSource": {
+          "filterMode": "all",
+          "publishers": [],
+          "widgetIds": []
+        },
+        "receiveParameterSource": {
+          "parameterMode": "all",
+          "publishers": []
+        },
+        "widgetStyle": {
+          "borderColor": "--slds-g-color-palette-neutral-80",
+          "borderEdges": ["all"],
+          "borderRadius": 16,
+          "borderWidth": 1
+        }
+      },
+      "source": {
+        "id": "1AKxx0000004DZk",
+        "name": "OpportunityProduct_viz"
+      },
+      "type": "visualization"
+    }
+  },
+  "workspaceIdOrApiName": "PO_Workspace"
+}

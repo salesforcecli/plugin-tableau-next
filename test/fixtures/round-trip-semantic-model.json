@@ -1,0 +1,497 @@
+{
+  "apiName": "NUT_RoundTrip_SDM",
+  "label": "NUT round trip SDM",
+  "description": "Round-trip NUT fixture: three joined Superstore DMOs, calculated dimensions and measures, metrics, parameters, a logical view and business preferences. apiName is replaced per run.",
+  "businessPreferences": "# Sales = sales amount in USD per line item; total revenue is the sum of Sales\n# Profit = Sales minus costs; negative Profit means a loss\n# An order (Order ID) has one or more line items; count distinct Order ID for number of orders\n# Returned orders are listed in Returns; an order is returned when it has a matching row there\n# Region values: West, East, Central, South",
+  "dataspace": "default",
+  "sourceCreation": "Other",
+  "semanticDataObjects": [
+    {
+      "apiName": "Orders",
+      "label": "Orders",
+      "dataObjectName": "Superstore_Orders__dlm",
+      "dataObjectType": "Dmo",
+      "shouldIncludeAllFields": false,
+      "semanticDimensions": [
+        {
+          "apiName": "Row_ID",
+          "label": "Row ID",
+          "dataObjectFieldName": "Row_ID__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        },
+        {
+          "apiName": "Order_ID",
+          "label": "Order ID",
+          "dataObjectFieldName": "Order_ID__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        },
+        {
+          "apiName": "Order_Date",
+          "label": "Order Date",
+          "dataObjectFieldName": "Order_Date__c",
+          "dataType": "Date",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        },
+        {
+          "apiName": "Ship_Date",
+          "label": "Ship Date",
+          "dataObjectFieldName": "Ship_Date__c",
+          "dataType": "Date",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        },
+        {
+          "apiName": "Ship_Mode",
+          "label": "Ship Mode",
+          "dataObjectFieldName": "Ship_Mode__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        },
+        {
+          "apiName": "Segment",
+          "label": "Segment",
+          "dataObjectFieldName": "Segment__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        },
+        {
+          "apiName": "Region",
+          "label": "Region",
+          "dataObjectFieldName": "Region__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        },
+        {
+          "apiName": "Category",
+          "label": "Category",
+          "dataObjectFieldName": "Category__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        },
+        {
+          "apiName": "Sub_Category",
+          "label": "Sub Category",
+          "dataObjectFieldName": "Sub_Category__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        }
+      ],
+      "semanticMeasurements": [
+        {
+          "apiName": "Sales",
+          "label": "Sales",
+          "dataObjectFieldName": "Sales__c",
+          "dataType": "Number",
+          "aggregationType": "Sum",
+          "isVisible": true
+        },
+        {
+          "apiName": "Quantity",
+          "label": "Quantity",
+          "dataObjectFieldName": "Quantity__c",
+          "dataType": "Number",
+          "aggregationType": "Sum",
+          "isVisible": true
+        },
+        {
+          "apiName": "Discount",
+          "label": "Discount",
+          "dataObjectFieldName": "Discount__c",
+          "dataType": "Number",
+          "aggregationType": "Sum",
+          "isVisible": true
+        },
+        {
+          "apiName": "Profit",
+          "label": "Profit",
+          "dataObjectFieldName": "Profit__c",
+          "dataType": "Number",
+          "aggregationType": "Sum",
+          "isVisible": true
+        }
+      ]
+    },
+    {
+      "apiName": "Returns",
+      "label": "Returns",
+      "dataObjectName": "Superstore_Returns__dlm",
+      "dataObjectType": "Dmo",
+      "shouldIncludeAllFields": false,
+      "semanticDimensions": [
+        {
+          "apiName": "Order_ID",
+          "label": "Order ID",
+          "dataObjectFieldName": "Order_ID__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        },
+        {
+          "apiName": "Returned",
+          "label": "Returned",
+          "dataObjectFieldName": "Returned__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        }
+      ]
+    },
+    {
+      "apiName": "People",
+      "label": "People",
+      "dataObjectName": "Superstore_People__dlm",
+      "dataObjectType": "Dmo",
+      "shouldIncludeAllFields": false,
+      "semanticDimensions": [
+        {
+          "apiName": "Region",
+          "label": "Region",
+          "dataObjectFieldName": "Region__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        },
+        {
+          "apiName": "Person",
+          "label": "Person",
+          "dataObjectFieldName": "Person__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "isVisible": true
+        }
+      ]
+    }
+  ],
+  "semanticRelationships": [
+    {
+      "apiName": "Orders_Returns",
+      "label": "Orders Returns",
+      "leftSemanticDefinitionApiName": "Orders",
+      "rightSemanticDefinitionApiName": "Returns",
+      "joinType": "Auto",
+      "cardinality": "ManyToOne",
+      "criteria": [
+        {
+          "joinOperator": "Equals",
+          "leftFieldType": "TableField",
+          "leftSemanticFieldApiName": "Order_ID",
+          "rightFieldType": "TableField",
+          "rightSemanticFieldApiName": "Order_ID"
+        }
+      ]
+    },
+    {
+      "apiName": "Orders_People",
+      "label": "Orders People",
+      "leftSemanticDefinitionApiName": "Orders",
+      "rightSemanticDefinitionApiName": "People",
+      "joinType": "Auto",
+      "cardinality": "ManyToOne",
+      "criteria": [
+        {
+          "joinOperator": "Equals",
+          "leftFieldType": "TableField",
+          "leftSemanticFieldApiName": "Region",
+          "rightFieldType": "TableField",
+          "rightSemanticFieldApiName": "Region"
+        }
+      ]
+    }
+  ],
+  "semanticCalculatedDimensions": [
+    {
+      "apiName": "Ship_Speed",
+      "label": "Ship Speed",
+      "expression": "CASE [Orders].[Ship_Mode] WHEN 'Same Day' THEN 'Express' WHEN 'First Class' THEN 'Express' ELSE 'Standard' END",
+      "dataType": "Text",
+      "displayCategory": "Discrete",
+      "isVisible": true
+    },
+    {
+      "apiName": "Order_Returned",
+      "label": "Order Returned",
+      "expression": "IF ISNULL([Returns].[Returned]) THEN 'No' ELSE 'Yes' END",
+      "dataType": "Text",
+      "displayCategory": "Discrete",
+      "isVisible": true
+    }
+  ],
+  "semanticCalculatedMeasurements": [
+    {
+      "apiName": "Profit_Ratio",
+      "label": "Profit Ratio",
+      "expression": "SUM([Orders].[Profit]) / SUM([Orders].[Sales])",
+      "dataType": "Number",
+      "aggregationType": "UserAgg",
+      "displayCategory": "Continuous",
+      "decimalPlace": 2,
+      "isVisible": true
+    },
+    {
+      "apiName": "Avg_Discount",
+      "label": "Average Discount",
+      "expression": "AVG([Orders].[Discount])",
+      "dataType": "Number",
+      "aggregationType": "UserAgg",
+      "displayCategory": "Continuous",
+      "decimalPlace": 2,
+      "isVisible": true
+    }
+  ],
+  "semanticMetrics": [
+    {
+      "apiName": "Total_Sales",
+      "label": "Total Sales",
+      "aggregationType": "Sum",
+      "measurementReference": {
+        "tableFieldReference": {
+          "tableApiName": "Orders",
+          "fieldApiName": "Sales"
+        }
+      },
+      "timeDimensionReference": {
+        "tableFieldReference": {
+          "tableApiName": "Orders",
+          "fieldApiName": "Order_Date"
+        }
+      },
+      "timeGrains": ["Day", "Week", "Month", "Quarter", "Year"],
+      "insightsSettings": {
+        "identifyingDimension": {
+          "identifierDimensionReference": {
+            "tableFieldReference": {
+              "tableApiName": "Orders",
+              "fieldApiName": "Region"
+            }
+          }
+        },
+        "insightsDimensionsReferences": [
+          {
+            "tableFieldReference": {
+              "tableApiName": "Orders",
+              "fieldApiName": "Region"
+            }
+          },
+          {
+            "tableFieldReference": {
+              "tableApiName": "Orders",
+              "fieldApiName": "Category"
+            }
+          }
+        ],
+        "sentiment": "SentimentTypeUpIsGood",
+        "singularNoun": "dollar",
+        "pluralNoun": "dollars"
+      },
+      "additionalDimensions": [
+        {
+          "tableFieldReference": {
+            "tableApiName": "Orders",
+            "fieldApiName": "Region"
+          }
+        },
+        {
+          "tableFieldReference": {
+            "tableApiName": "Orders",
+            "fieldApiName": "Category"
+          }
+        }
+      ]
+    },
+    {
+      "apiName": "Total_Profit",
+      "label": "Total Profit",
+      "aggregationType": "Sum",
+      "measurementReference": {
+        "tableFieldReference": {
+          "tableApiName": "Orders",
+          "fieldApiName": "Profit"
+        }
+      },
+      "timeDimensionReference": {
+        "tableFieldReference": {
+          "tableApiName": "Orders",
+          "fieldApiName": "Order_Date"
+        }
+      },
+      "timeGrains": ["Day", "Week", "Month", "Quarter", "Year"],
+      "insightsSettings": {
+        "identifyingDimension": {
+          "identifierDimensionReference": {
+            "tableFieldReference": {
+              "tableApiName": "Orders",
+              "fieldApiName": "Region"
+            }
+          }
+        },
+        "insightsDimensionsReferences": [
+          {
+            "tableFieldReference": {
+              "tableApiName": "Orders",
+              "fieldApiName": "Region"
+            }
+          },
+          {
+            "tableFieldReference": {
+              "tableApiName": "Orders",
+              "fieldApiName": "Category"
+            }
+          }
+        ],
+        "sentiment": "SentimentTypeUpIsGood",
+        "singularNoun": "dollar",
+        "pluralNoun": "dollars"
+      },
+      "additionalDimensions": [
+        {
+          "tableFieldReference": {
+            "tableApiName": "Orders",
+            "fieldApiName": "Region"
+          }
+        },
+        {
+          "tableFieldReference": {
+            "tableApiName": "Orders",
+            "fieldApiName": "Category"
+          }
+        }
+      ]
+    }
+  ],
+  "semanticParameters": [
+    {
+      "apiName": "Top_N",
+      "label": "Top N",
+      "dataType": "Number",
+      "type": "Range",
+      "defaultValue": "10",
+      "minValue": "1",
+      "maxValue": "50",
+      "stepSize": "1"
+    },
+    {
+      "apiName": "Region_Choice",
+      "label": "Region choice",
+      "dataType": "Text",
+      "type": "List",
+      "defaultValue": "West",
+      "allowedValues": [
+        {
+          "displayName": "West",
+          "value": "West"
+        },
+        {
+          "displayName": "East",
+          "value": "East"
+        },
+        {
+          "displayName": "Central",
+          "value": "Central"
+        },
+        {
+          "displayName": "South",
+          "value": "South"
+        }
+      ]
+    }
+  ],
+  "semanticLogicalViews": [
+    {
+      "apiName": "Returned_Orders",
+      "label": "Returned orders",
+      "tableType": "Standard",
+      "semanticViewTypeEnum": "HardJoin",
+      "semanticDataObjects": [
+        {
+          "apiName": "Lv_Orders",
+          "label": "Orders in view",
+          "dataObjectName": "Superstore_Orders__dlm",
+          "dataObjectType": "Dmo",
+          "shouldIncludeAllFields": false,
+          "semanticDimensions": [
+            {
+              "apiName": "Order_ID",
+              "label": "Order ID",
+              "dataObjectFieldName": "Order_ID__c",
+              "dataType": "Text",
+              "displayCategory": "Discrete",
+              "isVisible": true
+            },
+            {
+              "apiName": "Region",
+              "label": "Region",
+              "dataObjectFieldName": "Region__c",
+              "dataType": "Text",
+              "displayCategory": "Discrete",
+              "isVisible": true
+            }
+          ],
+          "semanticMeasurements": [
+            {
+              "apiName": "Sales",
+              "label": "Sales",
+              "dataObjectFieldName": "Sales__c",
+              "dataType": "Number",
+              "aggregationType": "Sum",
+              "isVisible": true
+            }
+          ]
+        },
+        {
+          "apiName": "Lv_Returns",
+          "label": "Returns in view",
+          "dataObjectName": "Superstore_Returns__dlm",
+          "dataObjectType": "Dmo",
+          "shouldIncludeAllFields": false,
+          "semanticDimensions": [
+            {
+              "apiName": "Returned_Order_ID",
+              "label": "Returned order ID",
+              "dataObjectFieldName": "Order_ID__c",
+              "dataType": "Text",
+              "displayCategory": "Discrete",
+              "isVisible": true
+            },
+            {
+              "apiName": "Returned",
+              "label": "Returned",
+              "dataObjectFieldName": "Returned__c",
+              "dataType": "Text",
+              "displayCategory": "Discrete",
+              "isVisible": true
+            }
+          ]
+        }
+      ],
+      "semanticRelationships": [
+        {
+          "apiName": "Lv_Orders_Lv_Returns",
+          "label": "Orders to returns",
+          "leftSemanticDefinitionApiName": "Lv_Orders",
+          "rightSemanticDefinitionApiName": "Lv_Returns",
+          "joinType": "Inner",
+          "cardinality": "ManyToOne",
+          "criteria": [
+            {
+              "joinOperator": "Equals",
+              "leftFieldType": "TableField",
+              "leftSemanticFieldApiName": "Order_ID",
+              "rightFieldType": "TableField",
+              "rightSemanticFieldApiName": "Returned_Order_ID"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

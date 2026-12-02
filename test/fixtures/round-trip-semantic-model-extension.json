@@ -1,0 +1,34 @@
+{
+  "apiName": "NUT_RoundTrip_SDM_Ext",
+  "label": "NUT round trip SDM extension",
+  "description": "Extends the round trip SDM with its own calculated fields.",
+  "dataspace": "default",
+  "sourceCreation": "Other",
+  "baseModels": [
+    {
+      "apiName": "NUT_RoundTrip_SDM"
+    }
+  ],
+  "semanticCalculatedMeasurements": [
+    {
+      "apiName": "Avg_Quantity",
+      "label": "Average Quantity",
+      "expression": "AVG([Orders].[Quantity])",
+      "dataType": "Number",
+      "aggregationType": "UserAgg",
+      "displayCategory": "Continuous",
+      "decimalPlace": 2,
+      "isVisible": true
+    }
+  ],
+  "semanticCalculatedDimensions": [
+    {
+      "apiName": "Is_Returned",
+      "label": "Is Returned",
+      "expression": "CASE [Returns].[Returned] WHEN 'Yes' THEN 'Returned' ELSE 'Kept' END",
+      "dataType": "Text",
+      "displayCategory": "Discrete",
+      "isVisible": true
+    }
+  ]
+}

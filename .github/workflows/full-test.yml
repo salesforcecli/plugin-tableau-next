@@ -1,0 +1,92 @@
+name: full test
+# Runs every round trip NUT: exports from and imports into the Test2 org (source) and the Test1 org (target). Each run
+# creates its own source and target workspaces, and deletes them at the end, so runs don't share any assets.
+# Start it by hand from the Actions tab and pick a branch. smoke-test.yml calls it to run only the dashboard round trip.
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tests:
+        description: The NUT files to run
+        type: string
+        required: false
+    secrets:
+      TN_TEST1_USERNAME:
+        required: true
+      TN_TEST1_INSTANCE_URL:
+        required: true
+      TN_TEST1_CLIENT_ID:
+        required: true
+      TN_TEST1_JWT_KEY:
+        required: true
+      TN_TEST2_USERNAME:
+        required: true
+      TN_TEST2_INSTANCE_URL:
+        required: true
+      TN_TEST2_CLIENT_ID:
+        required: true
+      TN_TEST2_JWT_KEY:
+        required: true
+
+jobs:
+  # The shared nut.yml passes only the testkit secrets to the tests, so these tests run in their own workflow.
+  round-trip-nuts:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      # Integration users that can only create and use their own workspaces; see CONTRIBUTING.md.
+      TN_SOURCE_USERNAME: ${{ secrets.TN_TEST2_USERNAME }}
+      TN_SOURCE_INSTANCE_URL: ${{ secrets.TN_TEST2_INSTANCE_URL }}
+      TN_SOURCE_CLIENT_ID: ${{ secrets.TN_TEST2_CLIENT_ID }}
+      TN_SOURCE_JWT_KEY: ${{ secrets.TN_TEST2_JWT_KEY }}
+      TN_TARGET_USERNAME: ${{ secrets.TN_TEST1_USERNAME }}
+      TN_TARGET_INSTANCE_URL: ${{ secrets.TN_TEST1_INSTANCE_URL }}
+      TN_TARGET_CLIENT_ID: ${{ secrets.TN_TEST1_CLIENT_ID }}
+      TN_TARGET_JWT_KEY: ${{ secrets.TN_TEST1_JWT_KEY }}
+      TN_SOURCE_ORG: tn-source
+      TN_TARGET_ORG: tn-target
+      TN_SOURCE_WORKSPACE: NUT_CI_${{ github.run_id }}_${{ github.run_attempt }}_Source
+      TN_TARGET_WORKSPACE: NUT_CI_${{ github.run_id }}_${{ github.run_attempt }}_Target
+      SF_DISABLE_TELEMETRY: true
+      TESTS: ${{ inputs.tests || 'test/commands/tableau-next/*RoundTrip.nut.ts' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: salesforcecli/github-workflows/.github/actions/setupNodeAndInstall@b974ac8caddfccebd27cb28c0f88c1991dcca4c1 # main
+        with:
+          node-version: lts/*
+          package-manager: yarn
+          cache-dependency-path: yarn.lock
+          install-command: yarn install --network-timeout 600000
+      - run: npm install @salesforce/cli@nightly -g
+      - run: yarn compile
+      - run: yarn oclif manifest
+      - name: Create the run's workspaces
+        run: |
+          for side in SOURCE TARGET; do
+            user="TN_${side}_USERNAME" url="TN_${side}_INSTANCE_URL" id="TN_${side}_CLIENT_ID" key="TN_${side}_JWT_KEY"
+            ws="TN_${side}_WORKSPACE" alias="ws-${side,,}"
+            printf '%s\n' "${!key}" > "$RUNNER_TEMP/$alias.key"
+            sf org login jwt --username "${!user}" --client-id "${!id}" --jwt-key-file "$RUNNER_TEMP/$alias.key" \
+              --instance-url "${!url}" --alias "$alias" > /dev/null
+            rm -f "$RUNNER_TEMP/$alias.key"
+            body="{\"name\":\"${!ws}\",\"label\":\"${!ws}\",\"description\":\"$GITHUB_WORKFLOW run $GITHUB_RUN_ID\"}"
+            sf api request rest -o "$alias" /services/data/v68.0/tableau/workspaces --method POST --body "$body" > /dev/null
+            echo "Created ${!ws} in the ${side,,} org"
+          done
+      - name: Round trip NUTs
+        run: yarn mocha "$TESTS" --timeout 900000
+        env:
+          DEBUG: ${{ vars.DEBUG }}
+      - name: Delete the run's workspaces
+        if: always()
+        run: |
+          for side in SOURCE TARGET; do
+            ws="TN_${side}_WORKSPACE" alias="ws-${side,,}"
+            # `sf api request rest` needs a request file to send a DELETE with no body.
+            printf '{"url":"/services/data/v68.0/tableau/workspaces/%s","method":"DELETE","body":{"mode":"raw","raw":""}}' \
+              "${!ws}" > "$RUNNER_TEMP/delete.json"
+            sf api request rest -o "$alias" --file "$RUNNER_TEMP/delete.json" > /dev/null \
+              && echo "Deleted ${!ws} from the ${side,,} org" || echo "::warning::Couldn't delete ${!ws} from the ${side,,} org"
+          done

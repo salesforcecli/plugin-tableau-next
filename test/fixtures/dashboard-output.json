@@ -1,0 +1,98 @@
+{
+  "createdBy": {
+    "id": "005000000000000AAA",
+    "name": "Admin User"
+  },
+  "createdDate": "2026-10-05T05:57:54.000Z",
+  "customConfig": {
+    "queryCacheEnabled": true,
+    "queryCacheStaleness": "30min"
+  },
+  "customViews": [],
+  "id": "0TrIP00000002xt0AA",
+  "label": "Superstore Dashboard",
+  "lastModifiedBy": {
+    "id": "005000000000000AAA",
+    "name": "Admin User"
+  },
+  "lastModifiedDate": "2026-10-05T05:57:54.000Z",
+  "layouts": [
+    {
+      "columnCount": 48,
+      "id": "0WnIP00000001aP0AQ",
+      "maxWidth": 1200,
+      "name": "default",
+      "pages": [
+        {
+          "id": "0khIP0000000JFZYA2",
+          "label": "Page 1",
+          "name": "35cc6197-17cb-4355-bf73-77bff3cb564f",
+          "widgets": [
+            {
+              "colspan": 18,
+              "column": 0,
+              "id": "0WmIP0000000NHZ0A2",
+              "name": "visualization_1",
+              "row": 0,
+              "rowspan": 13
+            }
+          ]
+        }
+      ],
+      "rowHeight": 20,
+      "style": {
+        "backgroundColor": "--slds-g-color-palette-neutral-100",
+        "cellSpacingX": 4,
+        "cellSpacingY": 4,
+        "gutterColor": "--slds-g-color-palette-neutral-95"
+      }
+    }
+  ],
+  "name": "Superstore_Dashboard",
+  "permissions": {
+    "delete": true,
+    "edit": true,
+    "share": true,
+    "view": true
+  },
+  "style": {
+    "widgetStyle": {
+      "borderEdges": []
+    }
+  },
+  "url": "/services/data/v68.0/tableau/dashboards/Superstore_Dashboard",
+  "widgets": {
+    "visualization_1": {
+      "actions": [],
+      "id": "0WdIP0000000FlR0AU",
+      "name": "visualization_1",
+      "parameters": {
+        "legendPosition": "Right",
+        "receiveFilterSource": {
+          "filterMode": "all",
+          "publishers": [],
+          "widgetIds": []
+        },
+        "receiveParameterSource": {
+          "parameterMode": "all",
+          "publishers": []
+        },
+        "widgetStyle": {
+          "borderColor": "--slds-g-color-palette-neutral-80",
+          "borderEdges": ["all"],
+          "borderRadius": 16,
+          "borderWidth": 1
+        }
+      },
+      "source": {
+        "id": "1AKIP000000MocT4AS",
+        "label": "Sales by Category",
+        "name": "Sales_By_Category",
+        "type": "Visualization"
+      },
+      "status": "Ok",
+      "type": "visualization"
+    }
+  },
+  "workspaceIdOrApiName": "Ash_Sandbox_Superstore"
+}

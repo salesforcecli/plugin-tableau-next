@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$ref": "#/definitions/TableauNextImportResult",
+  "definitions": {
+    "TableauNextImportResult": {
+      "type": "object",
+      "properties": {
+        "dryRun": {
+          "type": "boolean"
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AssetResult"
+          }
+        }
+      },
+      "required": ["dryRun", "assets"],
+      "additionalProperties": false
+    },
+    "AssetResult": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/AssetType"
+        },
+        "name": {
+          "type": "string"
+        },
+        "action": {
+          "$ref": "#/definitions/ImportAction"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": ["type", "name", "action"],
+      "additionalProperties": false
+    },
+    "AssetType": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "SemanticModel"
+        },
+        {
+          "$ref": "#/definitions/TableauAssetType"
+        }
+      ]
+    },
+    "TableauAssetType": {
+      "type": "string",
+      "enum": ["Visualization", "Dashboard"],
+      "description": "The assets served by the /tableau Connect resources."
+    },
+    "ImportAction": {
+      "type": "string",
+      "enum": ["created", "updated", "skipped", "would-create", "would-update"]
+    }
+  }
+}

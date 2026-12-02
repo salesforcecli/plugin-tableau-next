@@ -1,0 +1,290 @@
+{
+  "dataSource": {
+    "id": "2SMxx0000004C92GAE",
+    "label": "OpportunityProduct",
+    "name": "OpportunityProduct_649",
+    "type": "SemanticModel"
+  },
+  "fields": {
+    "F3": {
+      "displayCategory": "Discrete",
+      "fieldName": "Opportunity1",
+      "objectName": "OpportunityProduct1",
+      "role": "Dimension",
+      "type": "Field"
+    },
+    "F4": {
+      "displayCategory": "Continuous",
+      "fieldName": "List_Price_Amount1",
+      "function": "Sum",
+      "objectName": "OpportunityProduct1",
+      "role": "Measure",
+      "type": "Field"
+    }
+  },
+  "id": "1AKxx0000004DZkGAM",
+  "interactions": [],
+  "label": "OpportunityProduct viz",
+  "name": "OpportunityProduct_viz",
+  "view": {
+    "id": "1Haxx0000004C92CAE",
+    "label": "default",
+    "name": "OpportunityProduct_viz_default",
+    "viewSpecification": {
+      "filter": {
+        "filters": []
+      },
+      "sortOrders": {
+        "columns": [],
+        "fields": {},
+        "rows": []
+      },
+      "style": {
+        "headers": {
+          "columns": {
+            "sizing": {
+              "fieldHeight": {}
+            }
+          },
+          "rows": {
+            "sizing": {
+              "fieldWidth": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "visualSpecification": {
+    "columns": ["F4"],
+    "forecasts": {},
+    "layout": "Vizql",
+    "legends": {},
+    "marks": {
+      "fields": {},
+      "headers": {
+        "encodings": [],
+        "isAutomatic": true,
+        "stack": {
+          "isAutomatic": true,
+          "isStacked": false
+        },
+        "type": "Text"
+      },
+      "panes": {
+        "encodings": [],
+        "isAutomatic": true,
+        "stack": {
+          "isAutomatic": true,
+          "isStacked": true
+        },
+        "type": "Bar"
+      }
+    },
+    "measureValues": [],
+    "referenceLines": {},
+    "rows": ["F3"],
+    "style": {
+      "axis": {
+        "fields": {
+          "F4": {
+            "isVisible": true,
+            "isZeroLineVisible": true,
+            "range": {
+              "includeZero": true,
+              "type": "Auto"
+            },
+            "scale": {
+              "format": {
+                "numberFormatInfo": {
+                  "decimalPlaces": 2,
+                  "displayUnits": "Auto",
+                  "includeThousandSeparator": true,
+                  "negativeValuesFormat": "Auto",
+                  "prefix": "",
+                  "suffix": "",
+                  "type": "NumberShort"
+                }
+              }
+            },
+            "ticks": {
+              "majorTicks": {
+                "type": "Auto"
+              },
+              "minorTicks": {
+                "type": "Auto"
+              }
+            }
+          }
+        }
+      },
+      "encodings": {
+        "fields": {
+          "F4": {
+            "defaults": {
+              "format": {
+                "numberFormatInfo": {
+                  "decimalPlaces": 2,
+                  "displayUnits": "Auto",
+                  "includeThousandSeparator": true,
+                  "negativeValuesFormat": "Auto",
+                  "prefix": "",
+                  "suffix": "",
+                  "type": "Number"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fieldLabels": {
+        "columns": {
+          "showDividerLine": false,
+          "showLabels": true
+        },
+        "rows": {
+          "showDividerLine": false,
+          "showLabels": true
+        }
+      },
+      "fit": "Standard",
+      "fonts": {
+        "actionableHeaders": {
+          "color": "--slds-g-color-palette-electric-blue-40",
+          "size": 13
+        },
+        "axisTickLabels": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        },
+        "fieldLabels": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        },
+        "headers": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        },
+        "legendLabels": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        },
+        "markLabels": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        },
+        "marks": {
+          "color": "--slds-g-color-palette-neutral-20",
+          "size": 13
+        }
+      },
+      "headers": {
+        "columns": {
+          "mergeRepeatedCells": true,
+          "showIndex": false,
+          "sizing": {
+            "fieldHeight": {}
+          }
+        },
+        "fields": {
+          "F3": {
+            "hiddenValues": [],
+            "isVisible": true,
+            "showMissingValues": false,
+            "textDirection": "Horizontal"
+          }
+        },
+        "rows": {
+          "mergeRepeatedCells": true,
+          "showIndex": false,
+          "sizing": {
+            "fieldWidth": {}
+          }
+        }
+      },
+      "lines": {
+        "axisLine": {
+          "color": "--slds-g-color-palette-neutral-80"
+        },
+        "fieldLabelDividerLine": {
+          "color": "--slds-g-color-palette-neutral-80"
+        },
+        "separatorLine": {
+          "color": "--slds-g-color-palette-neutral-80"
+        },
+        "zeroLine": {
+          "color": "--slds-g-color-palette-neutral-80"
+        }
+      },
+      "marks": {
+        "fields": {},
+        "headers": {
+          "color": {
+            "color": ""
+          },
+          "isAutomaticOpacity": true,
+          "isAutomaticSize": true,
+          "label": {
+            "canOverlapLabels": false,
+            "marksToLabel": {
+              "type": "All"
+            },
+            "showMarkLabels": false,
+            "textDirection": "Horizontal"
+          },
+          "opacity": 100,
+          "range": {
+            "reverse": true
+          },
+          "size": {
+            "isAutomatic": true,
+            "type": "Pixel",
+            "value": 13
+          }
+        },
+        "panes": {
+          "color": {
+            "color": ""
+          },
+          "isAutomaticOpacity": true,
+          "isAutomaticSize": true,
+          "label": {
+            "canOverlapLabels": false,
+            "marksToLabel": {
+              "type": "All"
+            },
+            "showMarkLabels": false,
+            "textDirection": "Horizontal"
+          },
+          "opacity": 100,
+          "range": {
+            "reverse": true
+          },
+          "size": {
+            "isAutomatic": true,
+            "type": "Percentage",
+            "value": 75
+          }
+        }
+      },
+      "referenceLines": {},
+      "shading": {
+        "backgroundColor": "--slds-g-color-palette-neutral-100",
+        "banding": {
+          "rows": {
+            "color": "--slds-g-color-palette-neutral-90"
+          }
+        }
+      },
+      "showDataPlaceholder": false,
+      "title": {
+        "isVisible": true
+      }
+    }
+  },
+  "workspace": {
+    "id": "1Dyxx0000004C92CAE",
+    "label": "Prod Workspace 1",
+    "name": "Prod_Workspace_1"
+  }
+}

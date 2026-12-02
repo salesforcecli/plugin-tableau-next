@@ -1,0 +1,40 @@
+[
+  {
+    "alias": [],
+    "command": "tableau-next:export",
+    "flagAliases": [],
+    "flagChars": ["d", "o", "s"],
+    "flags": [
+      "api-version",
+      "dashboard",
+      "flags-dir",
+      "json",
+      "output-dir",
+      "semantic-model",
+      "source-org",
+      "target-org",
+      "target-version",
+      "visualization",
+      "with-dependencies",
+      "workspace"
+    ],
+    "plugin": "@salesforce/plugin-tableau-next"
+  },
+  {
+    "alias": [],
+    "command": "tableau-next:import",
+    "flagAliases": [],
+    "flagChars": ["f", "o"],
+    "flags": [
+      "api-version",
+      "destination-workspace",
+      "dry-run",
+      "file",
+      "flags-dir",
+      "json",
+      "overwrite",
+      "target-org"
+    ],
+    "plugin": "@salesforce/plugin-tableau-next"
+  }
+]

@@ -1,0 +1,69 @@
+{
+  "customConfig": {
+    "queryCacheEnabled": true,
+    "queryCacheStaleness": "30min"
+  },
+  "label": "NUT round trip dashboard",
+  "layouts": [
+    {
+      "columnCount": 48,
+      "maxWidth": 1200,
+      "name": "default",
+      "pages": [
+        {
+          "label": "Page 1",
+          "name": "page_1",
+          "widgets": [
+            {
+              "colspan": 43,
+              "column": 5,
+              "name": "visualization_1",
+              "row": 2,
+              "rowspan": 30
+            }
+          ]
+        }
+      ],
+      "rowHeight": 20,
+      "style": {
+        "backgroundColor": "--slds-g-color-palette-neutral-100",
+        "cellSpacingX": 4,
+        "cellSpacingY": 4,
+        "gutterColor": "--slds-g-color-palette-neutral-95"
+      }
+    }
+  ],
+  "name": "NUT_RoundTrip_Dashboard",
+  "style": {
+    "widgetStyle": {
+      "borderEdges": []
+    }
+  },
+  "widgets": {
+    "visualization_1": {
+      "type": "visualization",
+      "actions": [],
+      "name": "visualization_1",
+      "parameters": {
+        "receiveFilterSource": {
+          "filterMode": "all",
+          "publishers": [],
+          "widgetIds": []
+        },
+        "receiveParameterSource": {
+          "parameterMode": "all",
+          "publishers": []
+        },
+        "widgetStyle": {
+          "borderColor": "--slds-g-color-palette-neutral-80",
+          "borderEdges": ["all"],
+          "borderRadius": 16,
+          "borderWidth": 1
+        }
+      },
+      "source": {
+        "name": "NUT_RoundTrip_Viz"
+      }
+    }
+  }
+}

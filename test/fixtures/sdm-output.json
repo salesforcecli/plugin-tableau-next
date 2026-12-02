@@ -1,0 +1,1348 @@
+{
+  "agentEnabled": true,
+  "allowUnmapped": false,
+  "apiName": "Superstore_Sales",
+  "businessPreferences": "# Sales = sales amount in USD per line item; total revenue is the sum of Sales\n# Profit = Sales minus costs; negative Profit means a loss\n# An order (Order ID) has one or more line items; count distinct Order ID for number of orders\n# Returned orders are listed in Returns; an order is returned when it has a matching row there\n# Region values: West, East, Central, South",
+  "categories": ["Sales"],
+  "createdBy": "005000000000000AAA",
+  "createdDate": "2026-10-05T19:52:38.000Z",
+  "currency": {
+    "useOrgDefault": true
+  },
+  "dataspace": "default",
+  "description": "Retail sales, profit and returns for a superstore (2014-2017), by product, customer, region and time. Used to answer sales performance, profitability and returns questions.",
+  "fieldsOverrides": [],
+  "hasUnmapped": false,
+  "id": "2SMEE0000007ltR4AQ",
+  "isAiDrafted": false,
+  "isEphemeral": false,
+  "isLocked": false,
+  "isPartialSdm": false,
+  "isQueryable": "Queryable",
+  "isUpsertable": true,
+  "label": "Superstore Sales",
+  "lastModifiedBy": "005000000000000AAA",
+  "lastModifiedDate": "2026-10-12T21:18:49.000Z",
+  "lockedActions": {},
+  "queryUnrelatedDataObjects": "Exception",
+  "semanticCalculatedDimensions": [
+    {
+      "apiName": "Order_Size_Band",
+      "createdBy": "005000000000000AAA",
+      "createdDate": "2026-10-05T19:52:39.000Z",
+      "dataType": "Text",
+      "description": "Size bucket of a line item by Sales amount. Large = 500 or more, Medium = 100 to under 500, Small = under 100.",
+      "displayCategory": "Discrete",
+      "expression": "IF [Orders].[Sales] &gt;= 500 THEN &quot;Large&quot; ELSEIF [Orders].[Sales] &gt;= 100 THEN &quot;Medium&quot; ELSE &quot;Small&quot; END",
+      "filters": [],
+      "id": "1DOEE000000naTo4AI",
+      "isOverrideBase": false,
+      "isQueryable": "Queryable",
+      "isVisible": true,
+      "label": "Order Size Band",
+      "lastModifiedBy": "005000000000000AAA",
+      "lastModifiedDate": "2026-10-05T19:52:39.000Z",
+      "level": "Row",
+      "overriddenProperties": [],
+      "semanticDataType": "None",
+      "sortOrder": "None"
+    }
+  ],
+  "semanticCalculatedDimensionsUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/calculated-dimensions",
+  "semanticCalculatedMeasurements": [
+    {
+      "aggregationType": "UserAgg",
+      "apiName": "Profit_Margin",
+      "createdBy": "005000000000000AAA",
+      "createdDate": "2026-10-05T19:52:39.000Z",
+      "dataType": "Number",
+      "decimalPlace": 2,
+      "description": "Total Profit divided by total Sales, as a ratio (0.12 = 12%). Compute from totals, do not average per-row margins.",
+      "directionality": "Up",
+      "displayCategory": "Continuous",
+      "expression": "SUM([Orders].[Profit]) / SUM([Orders].[Sales])",
+      "filters": [],
+      "id": "1DOEE000000naTp4AI",
+      "isOverrideBase": false,
+      "isQueryable": "Queryable",
+      "isVisible": true,
+      "label": "Profit Margin",
+      "lastModifiedBy": "005000000000000AAA",
+      "lastModifiedDate": "2026-10-05T19:52:39.000Z",
+      "level": "AggregateFunction",
+      "overriddenProperties": [],
+      "semanticDataType": "None",
+      "sentiment": "SentimentTypeUpIsGood",
+      "shouldTreatNullsAsZeros": false,
+      "sortOrder": "None",
+      "totalAggregationType": "Sum"
+    }
+  ],
+  "semanticCalculatedMeasurementsUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/calculated-measurements",
+  "semanticDataObjects": [
+    {
+      "apiName": "Orders",
+      "createdBy": "005000000000000AAA",
+      "createdDate": "2026-10-05T19:52:39.000Z",
+      "dataObjectName": "superstore_orders04223644975__dll",
+      "dataObjectType": "Dlo",
+      "description": "Order line items with customer, product, geography, sales, quantity, discount and profit.",
+      "filters": [],
+      "id": "1DOEE000000naTl4AI",
+      "isQueryable": "Queryable",
+      "label": "Orders",
+      "lastModifiedBy": "005000000000000AAA",
+      "lastModifiedDate": "2026-10-05T19:52:39.000Z",
+      "overriddenProperties": [],
+      "semanticDimensions": [
+        {
+          "apiName": "Category",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "Category_o__c",
+          "dataType": "Text",
+          "description": "Top-level product category. Values: Furniture, Office Supplies, Technology.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNnYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Category",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "City",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "City_j__c",
+          "dataType": "Text",
+          "description": "City of the shipping address.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNiYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "City",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Country",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "Country_i__c",
+          "dataType": "Text",
+          "description": "Country of the shipping address.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNhYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Country",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Customer_ID",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "CustomerID_f__c",
+          "dataType": "Text",
+          "description": "Customer identifier. Record identifier - do not aggregate.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNeYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Customer ID",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Customer_Name",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "CustomerName_g__c",
+          "dataType": "Text",
+          "description": "Full name of the customer who placed the order.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNfYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Customer Name",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Orders_DataSource",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "DataSource__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNqYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Data Source",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Orders_DataSourceObject",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "DataSourceObject__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNrYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Data Source Object",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Orders_InternalOrganization",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "InternalOrganization__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNsYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Internal Organization",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Orders_KQ_UUID",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "KQ_uuid_temp__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNuYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "KQ UUID",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Orders_SourceVersion",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "cdp_sys_SourceVersion__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNtYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Source Version",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Orders_UUID",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "uuid_temp__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNvYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "UUID",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Order_Date",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "OrderDate_c__c",
+          "dataType": "Date",
+          "description": "Date the order was placed (2014-2017). Use for time trends.",
+          "displayCategory": "Continuous",
+          "id": "18mEE0000004CNbYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Order Date",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Date"
+        },
+        {
+          "apiName": "Order_ID",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "OrderID_b__c",
+          "dataType": "Text",
+          "description": "Order identifier, e.g. CA-2016-152156. One order has one or more line items (rows). Join key to Returns. Record identifier - do not aggregate.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNZYA2",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Order ID",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Postal_Code",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "PostalCode_l__c",
+          "dataType": "Number",
+          "description": "Postal (ZIP) code of the shipping address. Identifier - do not aggregate.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNkYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Postal Code",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Number"
+        },
+        {
+          "apiName": "Product_ID",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "ProductID_n__c",
+          "dataType": "Text",
+          "description": "Product identifier. Record identifier - do not aggregate.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNmYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Product ID",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Product_Name",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "ProductName_q__c",
+          "dataType": "Text",
+          "description": "Full product name.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNpYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Product Name",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Region",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "Region_m__c",
+          "dataType": "Text",
+          "description": "Sales region. Values: West, East, Central, South. Join key to People.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNlYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Region",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Row_ID",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "RowID_a__c",
+          "dataType": "Number",
+          "description": "Sequential line-item number from the source file. Record identifier - do not aggregate.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNaYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Row ID",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Number"
+        },
+        {
+          "apiName": "Segment",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "Segment_h__c",
+          "dataType": "Text",
+          "description": "Customer segment. Values: Consumer, Corporate, Home Office.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNgYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Segment",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Ship_Date",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "ShipDate_d__c",
+          "dataType": "Date",
+          "description": "Date the order was shipped.",
+          "displayCategory": "Continuous",
+          "id": "18mEE0000004CNcYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Ship Date",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Date"
+        },
+        {
+          "apiName": "Ship_Mode",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "ShipMode_e__c",
+          "dataType": "Text",
+          "description": "Shipping method. Values: Standard Class, Second Class, First Class, Same Day.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNdYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Ship Mode",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "State",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "State_k__c",
+          "dataType": "Text",
+          "description": "US state of the shipping address.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNjYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "State",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Sub_Category",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "SubCategory_p__c",
+          "dataType": "Text",
+          "description": "Product sub-category within Category, e.g. Chairs, Phones, Binders.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CNoYAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Sub-Category",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        }
+      ],
+      "semanticDimensionsUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/data-objects/Orders/dimensions",
+      "semanticMeasurements": [
+        {
+          "aggregationType": "Average",
+          "apiName": "Discount",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "Discount_t__c",
+          "dataType": "Number",
+          "decimalPlace": 2,
+          "description": "Discount rate applied to the line item, from 0 (none) to 1 (100%). Averaged, not summed.",
+          "displayCategory": "Continuous",
+          "id": "18mEE0000004CNyYAM",
+          "isAggregatable": true,
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Discount",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sentiment": "SentimentTypeUpIsBad",
+          "shouldTreatNullsAsZeros": false,
+          "sortOrder": "None",
+          "storageDataType": "Number"
+        },
+        {
+          "aggregationType": "Sum",
+          "apiName": "Profit",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "Profit_u__c",
+          "dataType": "Number",
+          "decimalPlace": 2,
+          "description": "Profit in USD for the line item. Negative values are losses.",
+          "displayCategory": "Continuous",
+          "id": "18mEE0000004CNzYAM",
+          "isAggregatable": true,
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Profit",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sentiment": "SentimentTypeUpIsGood",
+          "shouldTreatNullsAsZeros": false,
+          "sortOrder": "None",
+          "storageDataType": "Number"
+        },
+        {
+          "aggregationType": "Sum",
+          "apiName": "Quantity",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "Quantity_s__c",
+          "dataType": "Number",
+          "decimalPlace": 2,
+          "description": "Number of units sold on the line item.",
+          "displayCategory": "Continuous",
+          "id": "18mEE0000004CNxYAM",
+          "isAggregatable": true,
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Quantity",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sentiment": "SentimentTypeUpIsGood",
+          "shouldTreatNullsAsZeros": false,
+          "sortOrder": "None",
+          "storageDataType": "Number"
+        },
+        {
+          "aggregationType": "Sum",
+          "apiName": "Sales",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "Sales_r__c",
+          "dataType": "Number",
+          "decimalPlace": 2,
+          "description": "Sales amount in USD for the line item. Primary revenue measure.",
+          "displayCategory": "Continuous",
+          "id": "18mEE0000004CNwYAM",
+          "isAggregatable": true,
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Sales",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sentiment": "SentimentTypeUpIsGood",
+          "shouldTreatNullsAsZeros": false,
+          "sortOrder": "None",
+          "storageDataType": "Number"
+        }
+      ],
+      "semanticMeasurementsUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/data-objects/Orders/measurements",
+      "shouldIncludeAllFields": false,
+      "tableType": "Standard"
+    },
+    {
+      "apiName": "Returns",
+      "createdBy": "005000000000000AAA",
+      "createdDate": "2026-10-05T19:52:39.000Z",
+      "dataObjectName": "superstore_returns04223511614__dll",
+      "dataObjectType": "Dlo",
+      "description": "Orders that were returned by the customer. One row per returned order.",
+      "filters": [],
+      "id": "1DOEE000000naTm4AI",
+      "isQueryable": "Queryable",
+      "label": "Returns",
+      "lastModifiedBy": "005000000000000AAA",
+      "lastModifiedDate": "2026-10-05T19:52:39.000Z",
+      "overriddenProperties": [],
+      "semanticDimensions": [
+        {
+          "apiName": "Returned",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "Returned_a__c",
+          "dataType": "Text",
+          "description": "Return flag. Always Yes: this table only lists returned orders.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CO1YAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Returned",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Returned_Order_ID",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "OrderID_b__c",
+          "dataType": "Text",
+          "description": "Order identifier of a returned order. Join key to Orders. Record identifier - do not aggregate.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CO0YAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Returned Order ID",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Returns_DataSource",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "DataSource__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CO2YAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Data Source",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Returns_DataSourceObject",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "DataSourceObject__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CO3YAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Data Source Object",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Returns_InternalOrganization",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "InternalOrganization__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CO4YAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Internal Organization",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Returns_KQ_UUID",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "KQ_uuid_temp__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CO6YAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "KQ UUID",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Returns_SourceVersion",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "cdp_sys_SourceVersion__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CO5YAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Source Version",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Returns_UUID",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "uuid_temp__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CO7YAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "UUID",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        }
+      ],
+      "semanticDimensionsUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/data-objects/Returns/dimensions",
+      "semanticMeasurements": [],
+      "semanticMeasurementsUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/data-objects/Returns/measurements",
+      "shouldIncludeAllFields": false,
+      "tableType": "Standard"
+    },
+    {
+      "apiName": "People",
+      "createdBy": "005000000000000AAA",
+      "createdDate": "2026-10-05T19:52:39.000Z",
+      "dataObjectName": "superstore_people04223439958__dll",
+      "dataObjectType": "Dlo",
+      "description": "Regional managers. One row per sales region.",
+      "filters": [],
+      "id": "1DOEE000000naTn4AI",
+      "isQueryable": "Queryable",
+      "label": "People",
+      "lastModifiedBy": "005000000000000AAA",
+      "lastModifiedDate": "2026-10-05T19:52:39.000Z",
+      "overriddenProperties": [],
+      "semanticDimensions": [
+        {
+          "apiName": "People_DataSource",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "DataSource__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004COAYA2",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Data Source",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "People_DataSourceObject",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "DataSourceObject__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004COBYA2",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Data Source Object",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "People_InternalOrganization",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "InternalOrganization__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004COCYA2",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Internal Organization",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "People_KQ_UUID",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "KQ_uuid_temp__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004COEYA2",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "KQ UUID",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "People_Region",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "Region_b__c",
+          "dataType": "Text",
+          "description": "Sales region managed by the person. Join key to Orders.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CO8YAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Region (Manager)",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "People_SourceVersion",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "cdp_sys_SourceVersion__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CODYA2",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "Source Version",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "People_UUID",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "uuid_temp__c",
+          "dataType": "Text",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004COFYA2",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": false,
+          "label": "UUID",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        },
+        {
+          "apiName": "Person",
+          "createdBy": "005000000000000AAA",
+          "createdDate": "2026-10-05T19:52:39.000Z",
+          "dataObjectFieldName": "Person_a__c",
+          "dataType": "Text",
+          "description": "Name of the regional manager responsible for the region.",
+          "displayCategory": "Discrete",
+          "id": "18mEE0000004CO9YAM",
+          "isPrimaryKey": false,
+          "isQueryable": "Queryable",
+          "isVisible": true,
+          "label": "Regional Manager",
+          "overriddenProperties": [],
+          "semanticDataType": "None",
+          "sortOrder": "None",
+          "storageDataType": "Text"
+        }
+      ],
+      "semanticDimensionsUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/data-objects/People/dimensions",
+      "semanticMeasurements": [],
+      "semanticMeasurementsUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/data-objects/People/measurements",
+      "shouldIncludeAllFields": false,
+      "tableType": "Standard"
+    }
+  ],
+  "semanticDataObjectsUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/data-objects",
+  "semanticDimensionHierarchies": [],
+  "semanticGroupings": [],
+  "semanticGroupingsUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/groupings",
+  "semanticLogicalViews": [],
+  "semanticMetrics": [
+    {
+      "additionalDimensions": [
+        {
+          "tableFieldReference": {
+            "fieldApiName": "Customer_ID",
+            "tableApiName": "Orders"
+          }
+        },
+        {
+          "tableFieldReference": {
+            "fieldApiName": "Region",
+            "tableApiName": "Orders"
+          }
+        },
+        {
+          "tableFieldReference": {
+            "fieldApiName": "Category",
+            "tableApiName": "Orders"
+          }
+        }
+      ],
+      "aggregationType": "Sum",
+      "apiName": "Total_Sales",
+      "createdBy": "005000000000000AAA",
+      "createdDate": "2026-10-05T19:52:40.000Z",
+      "dataDefinedGoals": [],
+      "description": "Total sales amount in USD across all line items, tracked by order date.",
+      "filters": [],
+      "id": "1DOEE000000naTs4AI",
+      "insightsSettings": {
+        "identifyingDimension": {
+          "identifierDimensionReference": {
+            "tableFieldReference": {
+              "fieldApiName": "Customer_ID",
+              "tableApiName": "Orders"
+            }
+          }
+        },
+        "insightTypes": [
+          {
+            "enabled": true,
+            "type": "TopContributors"
+          },
+          {
+            "enabled": true,
+            "type": "ComparisonToExpectedRangeAlert"
+          },
+          {
+            "enabled": true,
+            "type": "TrendChangeAlert"
+          },
+          {
+            "enabled": true,
+            "type": "BottomContributors"
+          },
+          {
+            "enabled": true,
+            "type": "ConcentratedContributionAlert"
+          },
+          {
+            "enabled": true,
+            "type": "TopDrivers"
+          },
+          {
+            "enabled": true,
+            "type": "TopDetractors"
+          },
+          {
+            "enabled": true,
+            "type": "CurrentTrend"
+          },
+          {
+            "enabled": false,
+            "type": "OutlierDetection"
+          },
+          {
+            "enabled": false,
+            "type": "RecordLevelTable"
+          }
+        ],
+        "insightsDimensionsReferences": [
+          {
+            "tableFieldReference": {
+              "fieldApiName": "Region",
+              "tableApiName": "Orders"
+            }
+          },
+          {
+            "tableFieldReference": {
+              "fieldApiName": "Category",
+              "tableApiName": "Orders"
+            }
+          }
+        ],
+        "pluralNoun": "customers",
+        "sentiment": "SentimentTypeUpIsGood",
+        "singularNoun": "customer"
+      },
+      "isCumulative": false,
+      "isGoalEditingBlocked": false,
+      "isQueryable": "Queryable",
+      "label": "Total Sales",
+      "lastModifiedBy": "005000000000000AAA",
+      "lastModifiedDate": "2026-10-05T19:52:40.000Z",
+      "measurementReference": {
+        "tableFieldReference": {
+          "fieldApiName": "Sales",
+          "tableApiName": "Orders"
+        }
+      },
+      "timeDimensionReference": {
+        "tableFieldReference": {
+          "fieldApiName": "Order_Date",
+          "tableApiName": "Orders"
+        }
+      },
+      "timeGrains": ["Day", "Week", "Month", "Quarter", "Year"]
+    },
+    {
+      "additionalDimensions": [
+        {
+          "tableFieldReference": {
+            "fieldApiName": "Customer_ID",
+            "tableApiName": "Orders"
+          }
+        },
+        {
+          "tableFieldReference": {
+            "fieldApiName": "Region",
+            "tableApiName": "Orders"
+          }
+        },
+        {
+          "tableFieldReference": {
+            "fieldApiName": "Category",
+            "tableApiName": "Orders"
+          }
+        }
+      ],
+      "aggregationType": "Sum",
+      "apiName": "Total_Profit",
+      "createdBy": "005000000000000AAA",
+      "createdDate": "2026-10-05T19:52:40.000Z",
+      "dataDefinedGoals": [],
+      "description": "Total profit in USD across all line items, tracked by order date. Negative means a loss.",
+      "filters": [],
+      "id": "1DOEE000000naTt4AI",
+      "insightsSettings": {
+        "identifyingDimension": {
+          "identifierDimensionReference": {
+            "tableFieldReference": {
+              "fieldApiName": "Customer_ID",
+              "tableApiName": "Orders"
+            }
+          }
+        },
+        "insightTypes": [
+          {
+            "enabled": true,
+            "type": "TopContributors"
+          },
+          {
+            "enabled": true,
+            "type": "ComparisonToExpectedRangeAlert"
+          },
+          {
+            "enabled": true,
+            "type": "TrendChangeAlert"
+          },
+          {
+            "enabled": true,
+            "type": "BottomContributors"
+          },
+          {
+            "enabled": true,
+            "type": "ConcentratedContributionAlert"
+          },
+          {
+            "enabled": true,
+            "type": "TopDrivers"
+          },
+          {
+            "enabled": true,
+            "type": "TopDetractors"
+          },
+          {
+            "enabled": true,
+            "type": "CurrentTrend"
+          },
+          {
+            "enabled": false,
+            "type": "OutlierDetection"
+          },
+          {
+            "enabled": false,
+            "type": "RecordLevelTable"
+          }
+        ],
+        "insightsDimensionsReferences": [
+          {
+            "tableFieldReference": {
+              "fieldApiName": "Region",
+              "tableApiName": "Orders"
+            }
+          },
+          {
+            "tableFieldReference": {
+              "fieldApiName": "Category",
+              "tableApiName": "Orders"
+            }
+          }
+        ],
+        "pluralNoun": "customers",
+        "sentiment": "SentimentTypeUpIsGood",
+        "singularNoun": "customer"
+      },
+      "isCumulative": false,
+      "isGoalEditingBlocked": false,
+      "isQueryable": "Queryable",
+      "label": "Total Profit",
+      "lastModifiedBy": "005000000000000AAA",
+      "lastModifiedDate": "2026-10-05T19:52:40.000Z",
+      "measurementReference": {
+        "tableFieldReference": {
+          "fieldApiName": "Profit",
+          "tableApiName": "Orders"
+        }
+      },
+      "timeDimensionReference": {
+        "tableFieldReference": {
+          "fieldApiName": "Order_Date",
+          "tableApiName": "Orders"
+        }
+      },
+      "timeGrains": ["Day", "Week", "Month", "Quarter", "Year"]
+    },
+    {
+      "additionalDimensions": [
+        {
+          "tableFieldReference": {
+            "fieldApiName": "Customer_ID",
+            "tableApiName": "Orders"
+          }
+        },
+        {
+          "tableFieldReference": {
+            "fieldApiName": "Region",
+            "tableApiName": "Orders"
+          }
+        },
+        {
+          "tableFieldReference": {
+            "fieldApiName": "Category",
+            "tableApiName": "Orders"
+          }
+        }
+      ],
+      "aggregationType": "UserAgg",
+      "apiName": "Profit_Margin_Metric",
+      "createdBy": "005000000000000AAA",
+      "createdDate": "2026-10-05T19:52:40.000Z",
+      "dataDefinedGoals": [],
+      "description": "Profit as a share of sales, tracked by order date.",
+      "filters": [],
+      "id": "1DOEE000000naTu4AI",
+      "insightsSettings": {
+        "identifyingDimension": {
+          "identifierDimensionReference": {
+            "tableFieldReference": {
+              "fieldApiName": "Customer_ID",
+              "tableApiName": "Orders"
+            }
+          }
+        },
+        "insightTypes": [
+          {
+            "enabled": true,
+            "type": "TopContributors"
+          },
+          {
+            "enabled": true,
+            "type": "ComparisonToExpectedRangeAlert"
+          },
+          {
+            "enabled": true,
+            "type": "TrendChangeAlert"
+          },
+          {
+            "enabled": true,
+            "type": "BottomContributors"
+          },
+          {
+            "enabled": true,
+            "type": "ConcentratedContributionAlert"
+          },
+          {
+            "enabled": true,
+            "type": "TopDrivers"
+          },
+          {
+            "enabled": true,
+            "type": "TopDetractors"
+          },
+          {
+            "enabled": true,
+            "type": "CurrentTrend"
+          },
+          {
+            "enabled": false,
+            "type": "OutlierDetection"
+          },
+          {
+            "enabled": false,
+            "type": "RecordLevelTable"
+          }
+        ],
+        "insightsDimensionsReferences": [
+          {
+            "tableFieldReference": {
+              "fieldApiName": "Region",
+              "tableApiName": "Orders"
+            }
+          },
+          {
+            "tableFieldReference": {
+              "fieldApiName": "Category",
+              "tableApiName": "Orders"
+            }
+          }
+        ],
+        "pluralNoun": "customers",
+        "sentiment": "SentimentTypeUpIsGood",
+        "singularNoun": "customer"
+      },
+      "isCumulative": false,
+      "isGoalEditingBlocked": false,
+      "isQueryable": "Queryable",
+      "label": "Profit Margin",
+      "lastModifiedBy": "005000000000000AAA",
+      "lastModifiedDate": "2026-10-05T19:52:40.000Z",
+      "measurementReference": {
+        "calculatedFieldApiName": "Profit_Margin"
+      },
+      "timeDimensionReference": {
+        "tableFieldReference": {
+          "fieldApiName": "Order_Date",
+          "tableApiName": "Orders"
+        }
+      },
+      "timeGrains": ["Day", "Week", "Month", "Quarter", "Year"]
+    }
+  ],
+  "semanticModelFilters": [],
+  "semanticModelInfo": {
+    "definitionsCount": 10,
+    "maxDefinitionCount": 5000,
+    "modelHierarchyDepth": 1
+  },
+  "semanticParameters": [],
+  "semanticParametersUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/parameters",
+  "semanticPredictionModels": [],
+  "semanticRelationships": [
+    {
+      "apiName": "Orders_To_Returns",
+      "cardinality": "ManyToOne",
+      "createdBy": "005000000000000AAA",
+      "createdDate": "2026-10-05T19:52:40.000Z",
+      "criteria": [
+        {
+          "joinOperator": "Equals",
+          "leftFieldType": "TableField",
+          "leftSemanticFieldApiName": "Order_ID",
+          "rightFieldType": "TableField",
+          "rightSemanticFieldApiName": "Returned_Order_ID"
+        }
+      ],
+      "id": "1DOEE000000naTq4AI",
+      "isEnabled": true,
+      "isQueryable": "Queryable",
+      "joinType": "Auto",
+      "label": "Orders to Returns",
+      "lastModifiedBy": "005000000000000AAA",
+      "lastModifiedDate": "2026-10-05T19:52:40.000Z",
+      "leftSemanticDefinitionApiName": "Orders",
+      "rightSemanticDefinitionApiName": "Returns"
+    },
+    {
+      "apiName": "Orders_To_People",
+      "cardinality": "ManyToOne",
+      "createdBy": "005000000000000AAA",
+      "createdDate": "2026-10-05T19:52:40.000Z",
+      "criteria": [
+        {
+          "joinOperator": "Equals",
+          "leftFieldType": "TableField",
+          "leftSemanticFieldApiName": "Region",
+          "rightFieldType": "TableField",
+          "rightSemanticFieldApiName": "People_Region"
+        }
+      ],
+      "id": "1DOEE000000naTr4AI",
+      "isEnabled": true,
+      "isQueryable": "Queryable",
+      "joinType": "Auto",
+      "label": "Orders to People",
+      "lastModifiedBy": "005000000000000AAA",
+      "lastModifiedDate": "2026-10-05T19:52:40.000Z",
+      "leftSemanticDefinitionApiName": "Orders",
+      "rightSemanticDefinitionApiName": "People"
+    }
+  ],
+  "semanticRelationshipsUrl": "/services/data/v68.0/ssot/semantic/models/Superstore_Sales/relationships",
+  "sourceCreation": "Other",
+  "tags": [],
+  "workspaceId": "1DyEE00000016mX0AQ"
+}

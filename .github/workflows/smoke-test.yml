@@ -1,0 +1,22 @@
+name: smoke test
+# Runs only the dashboard round trip NUT, through full-test.yml, against the Test2 org (source) and the Test1 org
+# (target). Runs on every push to main. You can also start it by hand from the Actions tab and pick a branch.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  round-trip-nuts:
+    uses: ./.github/workflows/full-test.yml
+    secrets:
+      TN_TEST1_USERNAME: ${{ secrets.TN_TEST1_USERNAME }}
+      TN_TEST1_INSTANCE_URL: ${{ secrets.TN_TEST1_INSTANCE_URL }}
+      TN_TEST1_CLIENT_ID: ${{ secrets.TN_TEST1_CLIENT_ID }}
+      TN_TEST1_JWT_KEY: ${{ secrets.TN_TEST1_JWT_KEY }}
+      TN_TEST2_USERNAME: ${{ secrets.TN_TEST2_USERNAME }}
+      TN_TEST2_INSTANCE_URL: ${{ secrets.TN_TEST2_INSTANCE_URL }}
+      TN_TEST2_CLIENT_ID: ${{ secrets.TN_TEST2_CLIENT_ID }}
+      TN_TEST2_JWT_KEY: ${{ secrets.TN_TEST2_JWT_KEY }}
+    with:
+      tests: test/commands/tableau-next/dashboardRoundTrip.nut.ts

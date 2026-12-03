@@ -11,7 +11,7 @@
     "jszip": "^3.10.1"
   },
   "devDependencies": {
-    "@oclif/plugin-command-snapshot": "^6.0.7",
+    "@oclif/plugin-command-snapshot": "^6.0.13",
     "@salesforce/cli-plugins-testkit": "^5.3.96",
     "@salesforce/dev-scripts": "^15.0.0",
     "@salesforce/plugin-command-reference": "^3.1.151",

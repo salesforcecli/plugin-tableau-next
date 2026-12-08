@@ -12,7 +12,7 @@ Name what to export with at least one asset flag: either --workspace on its own,
 
 With --with-dependencies, what the assets depend on is exported into the same file too, recursively: a dashboard's visualizations, the semantic models they use and the base models those extend. One import then brings them all and links them together. Models in any dataspace can be exported; the target org needs a dataspace with the same name and prefix. Partial models can't be exported.
 
-With --workspace, the file holds the dashboards, visualizations, and semantic models the workspace created, and what they depend on. Assets the workspace only references belong to another workspace, so they aren't exported. Import the file with --destination-workspace; the workspace must already exist in the target org.
+With --workspace, the file holds the dashboards, visualizations, and semantic models the workspace created, and what they depend on. Assets the workspace only references belong to another workspace, so they aren't exported, but the file lists them and the target org must already have them: import adds each to the destination workspace as Referenced. Import the file with --destination-workspace; the workspace must already exist in the target org.
 
 # examples
 

@@ -15,7 +15,7 @@
  */
 import { Messages } from '@salesforce/core';
 import { createNamedError } from './errors.js';
-import { Bundle, BundleAsset, externalDependencies, importOrder } from './bundle.js';
+import { Bundle, BundleAsset, importOrder, requiredInTarget } from './bundle.js';
 import { DebugLog, debugLog } from './debug.js';
 import { bundleFromExportZip, ExportZip, exportZipFileName, readExportZip } from './exportZip.js';
 import {
@@ -75,7 +75,8 @@ const FIRST_EXPORT_RELEASE = 68;
  *
  * With `withDependencies`, the server also exports what the asset depends on, recursively: a dashboard's
  * visualizations and the semantic models they use, a model's base models. What it decides to leave out (an
- * asset a workspace only references) must already exist in the target.
+ * asset a workspace only references) must already exist in the target; the workspace's entry in the file lists it,
+ * and import adds it to the destination workspace as Referenced.
  *
  * A workspace is always exported with its dependencies: without them the file would hold only the workspace,
  * which import doesn't write. So the file holds the assets the workspace created and what they use.
@@ -176,7 +177,7 @@ export async function exportAssets(
         ({ type, apiName }) =>
           bundle.assets.find((a) => a.type === type && a.name.toLowerCase() === apiName.toLowerCase()) ?? []
       );
-  const needs = externalDependencies(bundle.assets).map((d) => `${d.type} ${d.name}`);
+  const needs = requiredInTarget(bundle).map((d) => `${d.type} ${d.name}`);
   debug(
     `File has ${bundle.assets.length} asset(s): ${bundle.assets.map((a) => `${a.type} ${a.name}`).join(', ')}. ` +
       `Target must already have: ${needs.length > 0 ? needs.join(', ') : 'nothing'}`

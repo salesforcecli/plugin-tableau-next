@@ -208,6 +208,34 @@ describe('tableau-next export', () => {
     expect(logged).to.include('  - SemanticModel Sales_SDM');
   });
 
+  it('lists what a workspace only references among what the target org must already have', async () => {
+    serve([
+      {
+        type: 'Workspace',
+        apiName: 'Src_WS',
+        deps: [
+          ['Dashboard', 'Blank_Dashboard', 'Referenced'],
+          ['Visualization', 'Shared_Viz', 'Referenced'],
+          ['Dashboard', 'Dash', 'Created'],
+        ],
+      },
+      { type: 'Dashboard', apiName: 'Dash', deps: [['Visualization', 'Shared_Viz']] },
+    ]);
+
+    const result = await run('--workspace', 'Src_WS', '--target-version', '68.05');
+
+    expect(result.assets).to.deep.equal([{ type: 'Dashboard', name: 'Dash' }]);
+    expect(result.dependencies).to.deep.equal([
+      { type: 'Visualization', name: 'Shared_Viz' },
+      { type: 'Dashboard', name: 'Blank_Dashboard' },
+    ]);
+    const logged = ux.log.args.flat();
+    expect(logged.slice(logged.indexOf('The target org must already have:'))).to.include.members([
+      '  - Visualization Shared_Viz',
+      '  - Dashboard Blank_Dashboard',
+    ]);
+  });
+
   it('exports several assets of any type in one call and one file', async () => {
     serve([
       { type: 'Dashboard', apiName: 'Dash_A', deps: [['Visualization', 'Viz_C']] },

@@ -17,7 +17,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { SfCommand, Flags } from '@salesforce/sf-plugins-core';
 import { Messages, Org } from '@salesforce/core';
-import { AssetType, externalDependencies } from '../../shared/bundle.js';
+import { AssetType, requiredInTarget } from '../../shared/bundle.js';
 import { exportAssets, ExportTarget, uniqueTargets } from '../../shared/exporter.js';
 import { ExportAssetType } from '../../shared/metadataExport.js';
 import { TableauClient } from '../../shared/tableauClient.js';
@@ -123,7 +123,7 @@ export default class TableauNextExport extends SfCommand<TableauNextExportResult
     this.spinner.stop();
 
     const included = bundle.assets.filter((a) => !requested.includes(a));
-    const dependencies = externalDependencies(bundle.assets);
+    const dependencies = requiredInTarget(bundle);
     await mkdir(flags['output-dir'], { recursive: true });
     // The server's zip, unchanged.
     const path = await writeNewFile(flags['output-dir'], fileName, zip);

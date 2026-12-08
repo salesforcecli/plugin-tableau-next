@@ -20,7 +20,7 @@ Workspace %s has no assets of its own to export.
 
 # error.NothingToExport.actions
 
-- Assets a workspace only references are exported from the workspace that created them.
+- Assets a workspace only references are exported from the workspace that created them. The file lists them, and the target org must already have them.
 
 # error.WorkspaceWithOtherAssets
 

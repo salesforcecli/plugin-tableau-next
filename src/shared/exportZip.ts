@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import JSZip from 'jszip';
-import type { AssetType, Bundle, BundleAsset, Dependency } from './bundle.js';
+import type { AssetRef, AssetType, Bundle, BundleAsset, Dependency } from './bundle.js';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -147,11 +147,12 @@ export function bundleFromExportZip({ manifest, entries }: ExportZip): Bundle {
   const inFile = new Map(entries.map(({ manifest: a }) => [identity(a.type, a.apiName), a.apiName]));
   let workspace: Bundle['workspace'];
   const assets: BundleAsset[] = [];
+  const referenced = workspaceReferences(entries, inFile);
   for (const { manifest: asset, metadata, payload } of entries) {
     const label = typeof metadata.label === 'string' && metadata.label ? metadata.label : asset.apiName;
     if (asset.type === 'Workspace') {
       // A workspace export: the file holds what it created, and import puts them into --destination-workspace.
-      workspace ??= { name: asset.apiName, label };
+      workspace ??= { name: asset.apiName, label, ...(referenced.length > 0 ? { referenced } : {}) };
       continue;
     }
     const sourceWorkspace =
@@ -183,6 +184,29 @@ export function bundleFromExportZip({ manifest, entries }: ExportZip): Bundle {
     ...(workspace ? { workspace } : {}),
     assets,
   };
+}
+
+/**
+ * What the workspace only references, from its metadata: the dependencies with usage type Referenced, of the types
+ * import can add. Without repeats, and without any that is also in the file (those are created in the target
+ * workspace). The server's export leaves these assets out, so the workspace's metadata is the only place that names them.
+ */
+function workspaceReferences(entries: ZipEntry[], inFile: Map<string, string>): AssetRef[] {
+  const seen = new Set<string>();
+  const result: AssetRef[] = [];
+  for (const { manifest: asset, metadata } of entries) {
+    if (asset.type !== 'Workspace') {
+      continue;
+    }
+    for (const d of metadata.dependencies) {
+      const id = identity(d.type, d.apiName);
+      if (d.assetUsageType === 'Referenced' && d.type !== 'Workspace' && !inFile.has(id) && !seen.has(id)) {
+        seen.add(id);
+        result.push({ type: d.type, name: d.apiName });
+      }
+    }
+  }
+  return result;
 }
 
 async function readJson(zip: JSZip, name: string, budget: { left: number }): Promise<unknown> {

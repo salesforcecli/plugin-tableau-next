@@ -18,7 +18,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from 'chai';
 import { SfError } from '@salesforce/core';
-import { BundleAsset, bundleProblem, externalDependencies, importOrder, readBundle } from '../../src/shared/bundle.js';
+import {
+  BundleAsset,
+  bundleProblem,
+  externalDependencies,
+  importOrder,
+  readBundle,
+  requiredInTarget,
+} from '../../src/shared/bundle.js';
 import { buildServerZip } from './zipFixture.js';
 
 const asset = {
@@ -223,5 +230,73 @@ describe('importOrder', () => {
     expect(
       externalDependencies([a('Visualization', 'V', ['sales_sdm', 'Other']), a('SemanticModel', 'Sales_SDM')])
     ).to.deep.equal([{ type: 'SemanticModel', name: 'Other' }]);
+  });
+});
+
+describe('workspace.referenced', () => {
+  const withReferenced = (referenced: unknown): unknown => ({
+    ...valid,
+    workspace: { name: 'WS', label: 'Sales', referenced },
+  });
+
+  it('accepts a list of assets with a known type and a name, or none', () => {
+    expect(
+      bundleProblem(
+        withReferenced([
+          { type: 'Dashboard', name: 'Blank_Dashboard' },
+          { type: 'Visualization', name: 'V' },
+          { type: 'SemanticModel', name: 'M' },
+        ])
+      )
+    ).to.be.undefined;
+    expect(bundleProblem(withReferenced([]))).to.be.undefined;
+    expect(bundleProblem(withReferenced(undefined))).to.be.undefined;
+  });
+
+  it('rejects anything else', () => {
+    for (const bad of [
+      'Dash',
+      [{ type: 'Workspace', name: 'WS' }],
+      [{ type: 'Dashboard', name: '' }],
+      [{ type: 'Dashboard' }],
+      [null],
+    ]) {
+      expect(bundleProblem(withReferenced(bad)), JSON.stringify(bad)).to.include('workspace.referenced');
+    }
+  });
+});
+
+describe('requiredInTarget', () => {
+  const a = (type: BundleAsset['type'], name: string, deps: string[] = []): BundleAsset => ({
+    type,
+    name,
+    label: name,
+    dependencies: deps.map((d) => ({ type: 'Visualization', name: d })),
+    definition: {},
+  });
+
+  it('lists the external dependencies and the references once each, and not what the file holds', () => {
+    const needs = requiredInTarget({
+      assets: [a('Dashboard', 'Dash', ['Shared_Viz', 'In_File']), a('Visualization', 'In_File')],
+      workspace: {
+        name: 'WS',
+        label: 'WS',
+        referenced: [
+          { type: 'Visualization', name: 'shared_viz' },
+          { type: 'Dashboard', name: 'Blank_Dashboard' },
+        ],
+      },
+    });
+
+    expect(needs).to.deep.equal([
+      { type: 'Visualization', name: 'Shared_Viz' },
+      { type: 'Dashboard', name: 'Blank_Dashboard' },
+    ]);
+  });
+
+  it('is the external dependencies when there is no workspace', () => {
+    expect(requiredInTarget({ assets: [a('Dashboard', 'Dash', ['V'])] })).to.deep.equal([
+      { type: 'Visualization', name: 'V' },
+    ]);
   });
 });

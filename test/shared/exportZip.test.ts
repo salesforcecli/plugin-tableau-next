@@ -580,3 +580,67 @@ describe('a zip from the metadata-export API', () => {
     expect(body('demo_Dash').widgets.visualization_2.source).to.deep.equal({ name: 'demo_Viz2', id: '1AKb' });
   });
 });
+
+describe('bundleFromExportZip: what the workspace references', () => {
+  const read = async (assets: ZipAssetSpec[]): Promise<ReturnType<typeof bundleFromExportZip>> =>
+    bundleFromExportZip(await readExportZip(await buildServerZip(assets)));
+  const dash: ZipAssetSpec = {
+    type: 'Dashboard',
+    apiName: 'Dash',
+    deps: [['Visualization', 'Shared_Viz']],
+  };
+
+  it("collects the workspace's Referenced dependencies, in order, and not the Created ones", async () => {
+    const bundle = await read([
+      {
+        type: 'Workspace',
+        apiName: 'WS',
+        deps: [
+          ['Dashboard', 'Blank_Dashboard', 'Referenced'],
+          ['Visualization', 'Shared_Viz', 'Referenced'],
+          ['Dashboard', 'Dash', 'Created'],
+        ],
+      },
+      dash,
+    ]);
+
+    expect(bundle.workspace?.referenced).to.deep.equal([
+      { type: 'Dashboard', name: 'Blank_Dashboard' },
+      { type: 'Visualization', name: 'Shared_Viz' },
+    ]);
+    expect(bundle.assets.map((a) => a.name)).to.deep.equal(['Dash']);
+  });
+
+  it('leaves out repeats, assets that are also in the file, and types import can not add', async () => {
+    const bundle = await read([
+      {
+        type: 'Workspace',
+        apiName: 'WS',
+        deps: [
+          ['Visualization', 'Shared_Viz', 'Referenced'],
+          ['Visualization', 'shared_viz', 'Referenced'],
+          ['Dashboard', 'dash', 'Referenced'],
+          ['Workspace', 'Other_WS', 'Referenced'],
+        ],
+      },
+      dash,
+    ]);
+
+    expect(bundle.workspace?.referenced).to.deep.equal([{ type: 'Visualization', name: 'Shared_Viz' }]);
+  });
+
+  it('has no field when the workspace references nothing', async () => {
+    const bundle = await read([{ type: 'Workspace', apiName: 'WS', deps: [['Dashboard', 'Dash', 'Created']] }, dash]);
+
+    expect(bundle.workspace).to.deep.equal({ name: 'WS', label: 'WS label' });
+  });
+
+  it("doesn't take another asset's Referenced dependency for the workspace's", async () => {
+    const bundle = await read([
+      { type: 'Workspace', apiName: 'WS', deps: [['Dashboard', 'Dash', 'Created']] },
+      { ...dash, deps: [['Visualization', 'Shared_Viz', 'Referenced']] },
+    ]);
+
+    expect(bundle.workspace?.referenced).to.equal(undefined);
+  });
+});

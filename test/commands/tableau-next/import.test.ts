@@ -57,7 +57,7 @@ describe('tableau-next import', () => {
     await writeFile(file, JSON.stringify(bundle));
     $$.SANDBOX.stub(TableauClient.prototype, 'getAnalyticsVersion').resolves({ major: 68, patch: 7 });
     $$.SANDBOX.stub(TableauClient.prototype, 'findWorkspace').resolves({ id: '1Dytgt', name: 'Sales' });
-    $$.SANDBOX.stub(TableauClient.prototype, 'getCreatedAssetIds').resolves(new Set(['1AKold']));
+    $$.SANDBOX.stub(TableauClient.prototype, 'getWorkspaceAssets').resolves(new Map([['1AKold', 'Created']]));
     createAsset = $$.SANDBOX.stub(TableauClient.prototype, 'createAsset').resolves({ id: '1AKnew' });
   });
 
@@ -89,6 +89,47 @@ describe('tableau-next import', () => {
       assets: [{ type: 'Visualization', name: 'Sales_By_Category', action: 'created', id: '1AKnew' }],
     });
     expect(ux.table.calledOnce).to.be.true;
+  });
+
+  it('adds what the file says the workspace references, and returns those rows too', async () => {
+    await writeFile(
+      file,
+      JSON.stringify({
+        ...bundle,
+        workspace: { name: 'Src_WS', label: 'Src', referenced: [{ type: 'Dashboard', name: 'Blank_Dashboard' }] },
+      })
+    );
+    $$.SANDBOX.stub(TableauClient.prototype, 'findAsset').callsFake(async (type, name) =>
+      name === 'Blank_Dashboard' ? { id: '0FKblank' } : undefined
+    );
+    const add = $$.SANDBOX.stub(TableauClient.prototype, 'addReferencedAsset').resolves(true);
+
+    const result = await run();
+
+    expect(result.assets).to.deep.equal([
+      { type: 'Visualization', name: 'Sales_By_Category', action: 'created', id: '1AKnew' },
+      { type: 'Dashboard', name: 'Blank_Dashboard', action: 'referenced', id: '0FKblank' },
+    ]);
+    expect(add.calledOnceWithExactly('1Dytgt', 'Dashboard', '0FKblank')).to.be.true;
+  });
+
+  it('reports would-reference on --dry-run and adds nothing', async () => {
+    await writeFile(
+      file,
+      JSON.stringify({
+        ...bundle,
+        workspace: { name: 'Src_WS', label: 'Src', referenced: [{ type: 'Dashboard', name: 'Blank_Dashboard' }] },
+      })
+    );
+    $$.SANDBOX.stub(TableauClient.prototype, 'findAsset').callsFake(async (type, name) =>
+      name === 'Blank_Dashboard' ? { id: '0FKblank' } : undefined
+    );
+    const add = $$.SANDBOX.stub(TableauClient.prototype, 'addReferencedAsset').resolves(true);
+
+    const result = await run('--dry-run');
+
+    expect(result.assets.map((a) => a.action)).to.deep.equal(['would-create', 'would-reference']);
+    expect(add.called || createAsset.called).to.be.false;
   });
 
   it('rejects the old --target-workspace name', async () => {

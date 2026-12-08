@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import { Messages, SfError } from '@salesforce/core';
-import { AssetType, Bundle, BundleAsset, Dependency, externalDependencies, importOrder } from './bundle.js';
+import { AssetRef, AssetType, Bundle, BundleAsset, Dependency, externalDependencies, importOrder } from './bundle.js';
 import { DebugLog, debugLog } from './debug.js';
 import { createNamedError } from './errors.js';
 import { decodeHtmlEntities } from './convert.js';
@@ -37,7 +37,17 @@ const messages = Messages.loadMessages('@salesforce/plugin-tableau-next', 'impor
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
 type Json = Record<string, any>;
 
-export type ImportAction = 'created' | 'updated' | 'skipped' | 'would-create' | 'would-update';
+export type ImportAction =
+  | 'created'
+  | 'updated'
+  | 'skipped'
+  | 'would-create'
+  | 'would-update'
+  /** A referenced asset was added to the destination workspace as Referenced. */
+  | 'referenced'
+  | 'would-reference'
+  /** The destination workspace already has the referenced asset (Referenced or Created); left as it is. */
+  | 'already-referenced';
 
 export type AssetResult = { type: AssetType; name: string; action: ImportAction; id?: string };
 
@@ -83,12 +93,14 @@ export async function importBundle(
 
   const assets = importOrder(bundle.assets);
   // Independent lookups; run them together.
-  const [ids, existing] = await Promise.all([
-    resolveDependencies(client, assets, debug),
+  const [depsResult, { existing, workspaceAssets }, refsResult] = await Promise.all([
+    settle(resolveDependencies(client, assets, debug)),
     findExisting(client, assets, workspace, debug),
+    settle(checkReferenced(client, bundle, assets, debug)),
     checkDataObjects(client, assets, options.log, debug),
     checkDataspaces(client, assets, debug),
   ]);
+  const [ids, referencedIds] = bothChecked(depsResult, refsResult);
   const plan = assets.map((asset) => ({ asset, exists: existing.has(key(asset.type, asset.name)) }));
   const already = plan.filter((p) => p.exists);
   if (already.length > 0 && !options.overwrite) {
@@ -101,12 +113,32 @@ export async function importBundle(
       .join(', ')}`
   );
 
+  const references = planReferences(bundle, [ids, referencedIds], workspaceAssets);
+  debug(
+    `References: ${
+      references.length > 0
+        ? references.map(({ ref, has }) => `${ref.type} ${ref.name} (${has ? 'already there' : 'to add'})`).join(', ')
+        : 'none'
+    }`
+  );
+
   if (options.dryRun) {
-    return plan.map(({ asset, exists }) => ({
-      type: asset.type,
-      name: asset.name,
-      action: exists ? 'would-update' : 'would-create',
-    }));
+    return [
+      ...plan.map(
+        ({ asset, exists }): AssetResult => ({
+          type: asset.type,
+          name: asset.name,
+          action: exists ? 'would-update' : 'would-create',
+        })
+      ),
+      ...references.map(
+        ({ ref, has }): AssetResult => ({
+          type: ref.type,
+          name: ref.name,
+          action: has ? 'already-referenced' : 'would-reference',
+        })
+      ),
+    ];
   }
 
   const results: AssetResult[] = [];
@@ -133,7 +165,161 @@ export async function importBundle(
     }
     results.push({ type: asset.type, name: asset.name, action: exists ? 'updated' : 'created', id });
   }
+
+  await addReferences(client, workspace, references, results, options.log, debug);
   return results;
+}
+
+type PlannedReference = { ref: AssetRef; id: string; has: boolean };
+
+/**
+ * What the workspace only references, with its target-org id (found by the dependency check or the reference
+ * check) and whether the destination workspace already has it, in either usage.
+ */
+function planReferences(
+  bundle: Bundle,
+  idMaps: Array<Map<string, string>>,
+  workspaceAssets: Map<string, string>
+): PlannedReference[] {
+  const seen = new Set<string>();
+  return (bundle.workspace?.referenced ?? []).flatMap((ref) => {
+    if (seen.has(key(ref.type, ref.name))) {
+      return [];
+    }
+    seen.add(key(ref.type, ref.name));
+    const id = idMaps.map((m) => m.get(key(ref.type, ref.name))).find((i) => i !== undefined);
+    // The checks passed, so every reference has an id.
+    return id === undefined ? [] : [{ ref, id, has: workspaceAssets.has(id) }];
+  });
+}
+
+/** Adds each reference the destination workspace doesn't have yet, one at a time; stops at the first failure. */
+async function addReferences(
+  client: TableauClient,
+  workspace: Json,
+  references: PlannedReference[],
+  results: AssetResult[],
+  log: (message: string) => void,
+  debug: DebugLog
+): Promise<void> {
+  for (const [index, { ref, id, has }] of references.entries()) {
+    if (has) {
+      results.push({ type: ref.type, name: ref.name, action: 'already-referenced', id });
+      continue;
+    }
+    log(`Adding ${ref.type} ${ref.name} to the workspace as Referenced`);
+    try {
+      // Sequential, like the saves.
+      // eslint-disable-next-line no-await-in-loop
+      const added = await client.addReferencedAsset(String(workspace.id ?? workspace.name), ref.type, id);
+      if (!added) {
+        // 304: the workspace already has it.
+        debug(`${ref.type} ${ref.name}: the workspace already has it (304)`);
+        results.push({ type: ref.type, name: ref.name, action: 'already-referenced', id });
+        continue;
+      }
+    } catch (e) {
+      if (!isDuplicate(e)) {
+        debug(`Adding ${ref.type} ${ref.name} failed: ${describeError(e)}`);
+        throw referenceError(
+          e,
+          ref,
+          results,
+          references.slice(index + 1).map((r) => r.ref)
+        );
+      }
+      debug(`${ref.type} ${ref.name}: the workspace already has it`);
+      results.push({ type: ref.type, name: ref.name, action: 'already-referenced', id });
+      continue;
+    }
+    debug(`Referenced ${ref.type} ${ref.name}: ${id}`);
+    results.push({ type: ref.type, name: ref.name, action: 'referenced', id });
+  }
+}
+
+type Settled<T> = { value?: T; error?: unknown };
+
+/** Lets two checks both finish, so a run can report what each found missing. */
+async function settle<T>(p: Promise<T>): Promise<Settled<T>> {
+  try {
+    return { value: await p };
+  } catch (error) {
+    return { error };
+  }
+}
+
+/** The two id maps, or the error of whichever check failed (one error naming both lists if both did). */
+function bothChecked(
+  deps: Settled<Map<string, string>>,
+  refs: Settled<Map<string, string>>
+): [Map<string, string>, Map<string, string>] {
+  if (deps.error !== undefined && refs.error !== undefined) {
+    throw mergeErrors(deps.error, refs.error);
+  }
+  if (deps.error !== undefined || refs.error !== undefined) {
+    throw deps.error ?? refs.error;
+  }
+  return [deps.value ?? new Map<string, string>(), refs.value ?? new Map<string, string>()];
+}
+
+/** One error that carries both lists of missing assets (the dependency check and the reference check). */
+function mergeErrors(first: unknown, second: unknown): unknown {
+  if (first instanceof SfError && second instanceof SfError) {
+    first.message = `${first.message}\n\n${second.message}`;
+    return first;
+  }
+  return first;
+}
+
+/** The workspace assets API answers an asset it already has with 304 DUPLICATE_VALUE (jsforce may surface it as an error). */
+function isDuplicate(e: unknown): boolean {
+  const err = e as { errorCode?: string; statusCode?: number; message?: string } | null;
+  return Boolean(err && `${err.errorCode ?? ''} ${err.message ?? ''}`.includes('DUPLICATE_VALUE'));
+}
+
+/**
+ * Like writeError, for a reference that couldn't be added: the assets were saved (and the references before it
+ * added), the failed reference and the ones after it weren't. Running the import again finishes the job.
+ */
+function referenceError(e: unknown, failed: AssetRef, saved: AssetResult[], remaining: AssetRef[]): SfError {
+  const reason = decodeHtmlEntities(e instanceof Error ? e.message : String(e)).replace(/\.$/, '');
+  const unsaved = (r: AssetRef, why: UnsavedAsset['reason']): UnsavedAsset => ({
+    type: r.type,
+    name: r.name,
+    action: 'reference',
+    reason: why,
+  });
+  const notSaved = [unsaved(failed, 'failed'), ...remaining.map((r) => unsaved(r, 'not-attempted'))];
+  const details = [
+    '',
+    messages.getMessage('partialImport.saved'),
+    ...(saved.length > 0
+      ? saved.map((a) => `  - ${a.type} ${a.name} (${a.action}${a.id ? `, ${a.id}` : ''})`)
+      : [`  ${messages.getMessage('partialImport.none')}`]),
+    messages.getMessage('partialImport.notSaved'),
+    ...notSaved.map(
+      (a) =>
+        `  - ${a.type} ${a.name} (${messages.getMessage(
+          a.reason === 'failed' ? 'partialImport.failed' : 'partialImport.notAttempted',
+          [a.action]
+        )})`
+    ),
+  ].join('\n');
+  const [messageKey, name] = isAccessDenied(e)
+    ? ['error.AccessDenied', 'AccessDeniedError']
+    : ['error.ImportFailed', 'ImportFailedError'];
+  const error = createNamedError(
+    messages,
+    messageKey,
+    name,
+    [`add ${failed.type} "${failed.name}" to the workspace as Referenced`, reason, details],
+    toError(e),
+    saved.length > 0 ? [messages.getMessage('partialImport.rerun')] : []
+  );
+  if (saved.length > 0) {
+    error.exitCode = PARTIAL_SUCCESS_EXIT_CODE;
+  }
+  return error.setData({ saved, notSaved } satisfies ImportFailureData);
 }
 
 async function save(
@@ -194,7 +380,7 @@ export type UnsavedAsset = {
    * What the import was going to do: 'create' or 'update'. Saved assets (AssetResult) use the past tense,
    * 'created' or 'updated', so match on each array's own values.
    */
-  action: 'create' | 'update';
+  action: 'create' | 'update' | 'reference';
   reason: 'failed' | 'not-attempted';
 };
 
@@ -284,9 +470,10 @@ async function findExisting(
   assets: BundleAsset[],
   workspace: Json,
   debug: DebugLog
-): Promise<Set<string>> {
-  const createdHere = await client.getCreatedAssetIds(workspace.id ?? workspace.name);
-  debug(`Workspace ${String(workspace.name)} has ${createdHere.size} asset(s) created in it`);
+): Promise<{ existing: Set<string>; workspaceAssets: Map<string, string> }> {
+  const workspaceAssets = await client.getWorkspaceAssets(workspace.id ?? workspace.name);
+  const createdHere = new Set([...workspaceAssets].filter(([, usage]) => usage === 'Created').map(([id]) => id));
+  debug(`Workspace ${String(workspace.name)} has ${workspaceAssets.size} asset(s), ${createdHere.size} created in it`);
   const found = await Promise.all(
     assets.map(async (asset) => ({
       asset,
@@ -315,7 +502,10 @@ async function findExisting(
     const list = elsewhere.map(({ asset }) => `  - ${asset.type} ${asset.name}`).join('\n');
     throw messages.createError('error.AssetInOtherWorkspace', [String(workspace.name), list]);
   }
-  return new Set(found.filter(({ existing }) => existing).map(({ asset }) => key(asset.type, asset.name)));
+  return {
+    existing: new Set(found.filter(({ existing }) => existing).map(({ asset }) => key(asset.type, asset.name))),
+    workspaceAssets,
+  };
 }
 
 /**
@@ -377,6 +567,60 @@ async function resolveDependencies(
   if (missing.length > 0) {
     const list = missing.map((d) => `  - ${d.type} ${d.name}`).join('\n');
     throw messages.createError('error.MissingDependencies', [list]);
+  }
+  return ids;
+}
+
+/**
+ * Finds the target-org id of every asset the workspace only references, failing with the full list of any that
+ * is missing (or that the user can't see). One that an asset of the file depends on is left to resolveDependencies,
+ * which already checks it and lists it; a run shows one kind of error at a time.
+ */
+async function checkReferenced(
+  client: TableauClient,
+  bundle: Bundle,
+  assets: BundleAsset[],
+  debug: DebugLog
+): Promise<Map<string, string>> {
+  const ids = new Map<string, string>();
+  const dependencies = new Set(externalDependencies(assets).map((d) => key(d.type, d.name)));
+  const inFile = new Set(assets.map((a) => key(a.type, a.name)));
+  const toCheck = (bundle.workspace?.referenced ?? []).filter(
+    (ref) => !dependencies.has(key(ref.type, ref.name)) && !inFile.has(key(ref.type, ref.name))
+  );
+  const missing: AssetRef[] = [];
+  await Promise.all(
+    toCheck.map(async (ref) => {
+      let found: Json | undefined;
+      try {
+        found =
+          ref.type === 'SemanticModel'
+            ? await client.findSemanticModel(ref.name)
+            : await client.findAsset(ref.type, ref.name);
+      } catch (e) {
+        if (!isAccessDenied(e)) {
+          throw e;
+        }
+        // Can't see it: as good as missing.
+        debug(`Referenced ${ref.type} ${ref.name}: no access (${describeError(e)})`);
+      }
+      if (typeof found?.id === 'string') {
+        ids.set(key(ref.type, ref.name), found.id);
+        debug(`Referenced ${ref.type} ${ref.name}: found in the target (${found.id})`);
+      } else {
+        missing.push(ref);
+        debug(`Referenced ${ref.type} ${ref.name}: missing from the target`);
+      }
+    })
+  );
+  if (missing.length > 0) {
+    // In the file's order, whatever order the lookups finished in.
+    const order = new Map(toCheck.map((r, i) => [key(r.type, r.name), i]));
+    const list = missing
+      .sort((a, b) => (order.get(key(a.type, a.name)) ?? 0) - (order.get(key(b.type, b.name)) ?? 0))
+      .map((r) => `  - ${r.type} ${r.name}`)
+      .join('\n');
+    throw messages.createError('error.MissingReferencedAssets', [list]);
   }
   return ids;
 }

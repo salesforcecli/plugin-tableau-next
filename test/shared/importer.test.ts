@@ -89,7 +89,12 @@ describe('importBundle', () => {
     client = sinon.createStubInstance(TableauClient);
     client.getAnalyticsVersion.resolves({ major: 68, patch: 0 });
     client.findWorkspace.resolves({ id: '1Dytgt', name: 'Tgt_WS' });
-    client.getCreatedAssetIds.resolves(new Set(['1AKtgt', '0FKtgt']));
+    client.getWorkspaceAssets.resolves(
+      new Map([
+        ['1AKtgt', 'Created'],
+        ['0FKtgt', 'Created'],
+      ])
+    );
     client.findSemanticModel.resolves({ id: '2SMtgt', name: 'Superstore_Sales' });
     client.findAsset.resolves(undefined);
     client.createAsset.resolves({ id: 'NEW' });
@@ -288,7 +293,7 @@ describe('importBundle', () => {
     it('stops a retry without --overwrite before writing anything, listing what the failed run saved', async () => {
       // The failed run created the visualization; it is now in the destination workspace.
       client.findAsset.withArgs('Visualization', 'Sales_By_Category').resolves({ id: '1AKnew' });
-      client.getCreatedAssetIds.resolves(new Set(['1AKnew']));
+      client.getWorkspaceAssets.resolves(new Map([['1AKnew', 'Created']]));
 
       await expectError(
         importBundle(client, bundle([dashboard, viz]), options),
@@ -326,7 +331,7 @@ describe('importBundle', () => {
 
       // The saved visualization is now in the destination workspace, created there.
       client.findAsset.withArgs('Visualization', 'Sales_By_Category').resolves({ id: '1AKnew' });
-      client.getCreatedAssetIds.resolves(new Set(['1AKnew']));
+      client.getWorkspaceAssets.resolves(new Map([['1AKnew', 'Created']]));
       client.updateAsset.withArgs('Visualization').resolves({ id: '1AKnew' });
       client.createAsset.withArgs('Dashboard').onSecondCall().resolves({ id: '0FKnew' });
 
@@ -912,3 +917,193 @@ async function expectError(promise: Promise<unknown>, name: string, message?: Re
   }
   expect.fail(`expected ${name}`);
 }
+
+describe('importBundle: assets the workspace only references', () => {
+  let client: sinon.SinonStubbedInstance<TableauClient>;
+  let options: ImportOptions;
+  let log: string[];
+
+  const withReferences = (
+    assets: BundleAsset[],
+    referenced: Array<{ type: BundleAsset['type']; name: string }>
+  ): Bundle => ({
+    ...bundle(assets),
+    workspace: { name: 'Src_WS', label: 'Source', referenced },
+  });
+  const blank = { type: 'Dashboard', name: 'Blank_Dashboard' } as const;
+  const shared = { type: 'Visualization', name: 'Shared_Viz' } as const;
+
+  beforeEach(() => {
+    log = [];
+    client = sinon.createStubInstance(TableauClient);
+    client.getAnalyticsVersion.resolves({ major: 68, patch: 0 });
+    client.findWorkspace.resolves({ id: '1Dytgt', name: 'Tgt_WS' });
+    client.getWorkspaceAssets.resolves(new Map());
+    client.addReferencedAsset.resolves(true);
+    client.findSemanticModel.resolves({ id: '2SMtgt', name: 'Superstore_Sales' });
+    client.findAsset.resolves(undefined);
+    client.findAsset.withArgs('Dashboard', 'Blank_Dashboard').resolves({ id: '0FKblank' });
+    client.findAsset.withArgs('Visualization', 'Shared_Viz').resolves({ id: '1AKshared' });
+    client.createAsset.resolves({ id: 'NEW' });
+    options = { destinationWorkspace: 'Tgt_WS', dryRun: false, overwrite: false, log: (m) => log.push(m) };
+  });
+
+  it('adds each as Referenced after the assets are saved, and reports it', async () => {
+    const results = await importBundle(client, withReferences([dashboard, viz], [blank, shared]), options);
+
+    expect(results).to.deep.equal([
+      { type: 'Visualization', name: 'Sales_By_Category', action: 'created', id: 'NEW' },
+      { type: 'Dashboard', name: 'Superstore_Dashboard', action: 'created', id: 'NEW' },
+      { type: 'Dashboard', name: 'Blank_Dashboard', action: 'referenced', id: '0FKblank' },
+      { type: 'Visualization', name: 'Shared_Viz', action: 'referenced', id: '1AKshared' },
+    ]);
+    expect(client.addReferencedAsset.args).to.deep.equal([
+      ['1Dytgt', 'Dashboard', '0FKblank'],
+      ['1Dytgt', 'Visualization', '1AKshared'],
+    ]);
+    expect(client.addReferencedAsset.firstCall.calledAfter(client.createAsset.lastCall)).to.be.true;
+  });
+
+  it('does nothing for a file without references', async () => {
+    await importBundle(client, bundle([viz]), options);
+
+    expect(client.addReferencedAsset.called).to.be.false;
+  });
+
+  it('fails before writing, listing every one that is missing from the target org', async () => {
+    client.findAsset.withArgs('Dashboard', 'Blank_Dashboard').resolves(undefined);
+    client.findAsset.withArgs('Visualization', 'Shared_Viz').resolves(undefined);
+
+    await expectError(
+      importBundle(client, withReferences([viz], [blank, shared]), options),
+      'MissingReferencedAssetsError',
+      /\n {2}- Dashboard Blank_Dashboard\n {2}- Visualization Shared_Viz\n/
+    );
+    expect(client.createAsset.called).to.be.false;
+    expect(client.addReferencedAsset.called).to.be.false;
+  });
+
+  it('fails the same way on a dry run, and writes nothing', async () => {
+    client.findAsset.withArgs('Dashboard', 'Blank_Dashboard').resolves(undefined);
+    options.dryRun = true;
+
+    await expectError(importBundle(client, withReferences([viz], [blank]), options), 'MissingReferencedAssetsError');
+    expect(client.createAsset.called || client.updateAsset.called || client.addReferencedAsset.called).to.be.false;
+  });
+
+  it('reports would-reference on a dry run, and already-referenced for one the workspace has', async () => {
+    client.getWorkspaceAssets.resolves(new Map([['1AKshared', 'Referenced']]));
+    options.dryRun = true;
+
+    const results = await importBundle(client, withReferences([viz], [blank, shared]), options);
+
+    expect(results.slice(1)).to.deep.equal([
+      { type: 'Dashboard', name: 'Blank_Dashboard', action: 'would-reference' },
+      { type: 'Visualization', name: 'Shared_Viz', action: 'already-referenced' },
+    ]);
+    expect(client.createAsset.called || client.addReferencedAsset.called).to.be.false;
+  });
+
+  it('leaves one the workspace already has, as Referenced or Created, and posts nothing when run again', async () => {
+    client.getWorkspaceAssets.resolves(
+      new Map([
+        ['0FKblank', 'Referenced'],
+        ['1AKshared', 'Created'],
+      ])
+    );
+
+    const results = await importBundle(client, withReferences([viz], [blank, shared]), options);
+
+    expect(results.slice(1).map((r) => r.action)).to.deep.equal(['already-referenced', 'already-referenced']);
+    expect(client.addReferencedAsset.called).to.be.false;
+  });
+
+  it('takes a 304 (no body) from the API as already referenced', async () => {
+    client.addReferencedAsset.onFirstCall().resolves(false);
+
+    const results = await importBundle(client, withReferences([viz], [blank, shared]), options);
+
+    expect(results.slice(1).map((r) => r.action)).to.deep.equal(['already-referenced', 'referenced']);
+  });
+
+  it('takes a DUPLICATE_VALUE error from the API as already referenced', async () => {
+    client.addReferencedAsset
+      .onFirstCall()
+      .rejects(Object.assign(new Error('DUPLICATE_VALUE'), { errorCode: 'DUPLICATE_VALUE' }));
+
+    const results = await importBundle(client, withReferences([viz], [blank, shared]), options);
+
+    expect(results.slice(1).map((r) => r.action)).to.deep.equal(['already-referenced', 'referenced']);
+  });
+
+  it('counts a reference the user cannot see as missing, and lists it with the others', async () => {
+    client.findAsset
+      .withArgs('Dashboard', 'Blank_Dashboard')
+      .rejects(Object.assign(new Error('no access'), { errorCode: 'INSUFFICIENT_ACCESS' }));
+    client.findSemanticModel.withArgs('Hidden_SDM').resolves(undefined);
+
+    await expectError(
+      importBundle(client, withReferences([viz], [blank, { type: 'SemanticModel', name: 'Hidden_SDM' }]), options),
+      'MissingReferencedAssetsError',
+      /Dashboard Blank_Dashboard[\s\S]*SemanticModel Hidden_SDM/
+    );
+  });
+
+  it('names both a missing dependency and a missing reference in one error', async () => {
+    client.findAsset.withArgs('Visualization', 'Sales_By_Category').resolves(undefined);
+    client.findAsset.withArgs('Dashboard', 'Blank_Dashboard').resolves(undefined);
+
+    const err = await caught(importBundle(client, withReferences([dashboard], [blank]), options));
+
+    expect(err.message).to.match(/Visualization Sales_By_Category/);
+    expect(err.message).to.match(/Dashboard Blank_Dashboard/);
+  });
+
+  it('leaves a reference that is also a dependency to the dependency check, which lists it once', async () => {
+    client.findAsset.withArgs('Visualization', 'Sales_By_Category').resolves(undefined);
+    client.findAsset.withArgs('Dashboard', 'Blank_Dashboard').resolves(undefined);
+
+    // The dashboard needs the visualization, which isn't in the file: the dependency check names it.
+    await expectError(
+      importBundle(
+        client,
+        withReferences([dashboard], [{ type: 'Visualization', name: 'Sales_By_Category' }, blank]),
+        options
+      ),
+      'MissingDependenciesError',
+      /Visualization Sales_By_Category/
+    );
+    expect(client.findAsset.withArgs('Visualization', 'Sales_By_Category').callCount).to.equal(1);
+  });
+
+  it('uses the id the dependency check found when the reference is also a dependency', async () => {
+    client.findAsset.withArgs('Visualization', 'Sales_By_Category').resolves({ id: '1AKdep' });
+    client.findAsset.withArgs('Dashboard', 'Superstore_Dashboard').resolves(undefined);
+
+    await importBundle(
+      client,
+      withReferences([dashboard], [{ type: 'Visualization', name: 'sales_by_category' }]),
+      options
+    );
+
+    expect(client.addReferencedAsset.args).to.deep.equal([['1Dytgt', 'Visualization', '1AKdep']]);
+  });
+
+  it('stops at the first reference that fails, naming it and the ones not added, with exit code 68', async () => {
+    client.addReferencedAsset.onFirstCall().resolves(true);
+    client.addReferencedAsset.onSecondCall().rejects(new Error('boom.'));
+    const third = { type: 'SemanticModel', name: 'Third_SDM' } as const;
+    client.findSemanticModel.withArgs('Third_SDM').resolves({ id: '2SMthird' });
+
+    const err = await caught(importBundle(client, withReferences([viz], [blank, shared, third]), options));
+
+    expect(err.name).to.equal('ImportFailedError');
+    expect(err.exitCode).to.equal(68);
+    expect(err.message).to.match(/^Could not add Visualization "Shared_Viz" to the workspace as Referenced: boom\./);
+    expect(err.message).to.include('  - Visualization Sales_By_Category (created');
+    expect(err.message).to.include('  - Dashboard Blank_Dashboard (referenced, 0FKblank)');
+    expect(err.message).to.include('  - Visualization Shared_Viz (reference failed)');
+    expect(err.message).to.include('  - SemanticModel Third_SDM (reference not attempted)');
+    expect(err.data).to.have.property('notSaved');
+  });
+});

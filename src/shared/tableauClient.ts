@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import { Connection, Messages } from '@salesforce/core';
-import { TableauAssetType } from './bundle.js';
+import { AssetType, TableauAssetType } from './bundle.js';
 import { DebugLog, debugLog } from './debug.js';
 import { decodeHtmlEntities } from './convert.js';
 import { ExportApiError, ExportRequest, UNEXPECTED_RESPONSE } from './metadataExport.js';
@@ -25,6 +25,13 @@ Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
 const sharedMessages = Messages.loadMessages('@salesforce/plugin-tableau-next', 'shared');
 
 const PLURAL: Record<TableauAssetType, string> = { Visualization: 'visualizations', Dashboard: 'dashboards' };
+
+/** The `assetType` the workspace assets API names each type by. */
+const WORKSPACE_ASSET_TYPE: Record<AssetType, string> = {
+  Dashboard: 'AnalyticsDashboard',
+  Visualization: 'AnalyticsVisualization',
+  SemanticModel: 'SemanticModel',
+};
 
 type Json = Record<string, unknown>;
 
@@ -150,17 +157,42 @@ export class TableauClient {
     );
   }
 
-  /** Ids of the assets created in a workspace (not those it only references from another workspace). */
-  public async getCreatedAssetIds(idOrApiName: string): Promise<Set<string>> {
+  /**
+   * Every asset of a workspace, by id, with how the workspace uses it ('Created' or 'Referenced'). One call: the
+   * list has no paging and no filter.
+   */
+  public async getWorkspaceAssets(idOrApiName: string): Promise<Map<string, string>> {
     const page = await this.request<{ workspaceAssets?: Array<{ assetId?: string; assetUsageType?: string }> }>(
       `${this.base()}/tableau/workspaces/${encodeURIComponent(idOrApiName)}/assets`
     );
-    return new Set(
-      (page.workspaceAssets ?? [])
-        .filter((a) => a.assetUsageType === 'Created')
-        .map((a) => a.assetId)
-        .filter((id): id is string => typeof id === 'string')
-    );
+    const assets = new Map<string, string>();
+    for (const a of page.workspaceAssets ?? []) {
+      if (typeof a.assetId === 'string') {
+        assets.set(a.assetId, a.assetUsageType ?? '');
+      }
+    }
+    return assets;
+  }
+
+  /** Ids of the assets created in a workspace (not those it only references from another workspace). */
+  public async getCreatedAssetIds(idOrApiName: string): Promise<Set<string>> {
+    const assets = await this.getWorkspaceAssets(idOrApiName);
+    return new Set([...assets].filter(([, usage]) => usage === 'Created').map(([id]) => id));
+  }
+
+  /**
+   * Adds an asset that already exists to a workspace as Referenced. Answers 304 (DUPLICATE_VALUE) if the workspace
+   * already has the asset, in either usage; resolves to false then, true when it was added. The resource doesn't take `minorVersion`, so none is sent.
+   */
+  public async addReferencedAsset(workspaceIdOrApiName: string, type: AssetType, assetId: string): Promise<boolean> {
+    const body = await this.request<unknown>({
+      method: 'POST',
+      url: `${this.base()}/tableau/workspaces/${encodeURIComponent(workspaceIdOrApiName)}/assets`,
+      body: JSON.stringify({ assetId, assetType: WORKSPACE_ASSET_TYPE[type], assetUsageType: 'Referenced' }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+    // A 304 has no body: the workspace already had it.
+    return typeof body === 'object' && body !== null;
   }
 
   public async findSemanticModel(apiName: string): Promise<Json | undefined> {

@@ -42,8 +42,9 @@ if one already exists in the target org in a different workspace, import stops (
 so export without `--with-dependencies` to link to the target's copy instead.
 
 With `--workspace`, the file holds every asset the workspace created and what those assets use. Assets
-the workspace only references live in another workspace and aren't exported. Import into an existing
-workspace with `--destination-workspace`.
+the workspace only references live in another workspace and aren't exported; the file lists them, and the
+target org must already have them. Import into an existing workspace with `--destination-workspace`: it
+then adds each of them to that workspace as Referenced.
 
 **Import** reads the zip (or a `.json` file written by earlier versions of the plugin) and checks
 everything before writing anything:
@@ -58,6 +59,10 @@ everything before writing anything:
 
 It then switches every reference from source-org ids to target-org ids (looked up by name) and creates
 (POST) or updates (PATCH) the asset.
+
+If the file came from a workspace, the assets it only references (listed in the file) must exist in the target org, or
+the import fails before writing, listing every one that is missing; the dry run reports the same. After the assets
+are saved, each is added to the destination workspace as Referenced; one the workspace already has is left as it is.
 
 ## Debugging
 
@@ -198,8 +203,9 @@ DESCRIPTION
   prefix. Partial models can't be exported.
 
   With --workspace, the file holds the dashboards, visualizations, and semantic models the workspace created, and what
-  they depend on. Assets the workspace only references belong to another workspace, so they aren't exported. Import the
-  file with --destination-workspace; the workspace must already exist in the target org.
+  they depend on. Assets the workspace only references belong to another workspace, so they aren't exported, but the
+  file lists them and the target org must already have them: import adds each to the destination workspace as
+  Referenced. Import the file with --destination-workspace; the workspace must already exist in the target org.
 
 EXAMPLES
   Export a dashboard from a sandbox for import into production:

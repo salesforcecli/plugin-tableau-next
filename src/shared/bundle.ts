@@ -34,6 +34,9 @@ const messages = Messages.loadMessages('@salesforce/plugin-tableau-next', 'share
 
 const ASSET_TYPES: readonly unknown[] = ['SemanticModel', 'Visualization', 'Dashboard'];
 
+/** An asset by type and API name. */
+export type AssetRef = { type: AssetType; name: string };
+
 /** Something an asset needs to already exist in the target org, referenced by API name. */
 export type Dependency = { type: 'SemanticModel' | 'Visualization'; name: string };
 
@@ -58,7 +61,16 @@ export type Bundle = {
   /** The version the assets were read at — the lower of the source and target org versions. */
   exportedAtVersion: string;
   /** Set when a workspace was exported: the assets are the ones it created. Import goes into --destination-workspace. */
-  workspace?: { name: string; label: string };
+  workspace?: {
+    name: string;
+    label: string;
+    /**
+     * What the workspace only references (usage type Referenced): created elsewhere, so not in the file. Import adds
+     * each to the destination workspace as Referenced; it must already exist in the target org. Absent in files from
+     * before this was read, which means none.
+     */
+    referenced?: AssetRef[];
+  };
   assets: BundleAsset[];
 };
 
@@ -132,11 +144,29 @@ export function bundleProblem(value: unknown): string | undefined {
   if (!Array.isArray(value.assets) || value.assets.length === 0) {
     return 'missing assets';
   }
+  const workspaceProblem = workspaceReferencedProblem(value.workspace);
+  if (workspaceProblem) {
+    return workspaceProblem;
+  }
   for (const [i, asset] of value.assets.entries()) {
     const problem = assetProblem(asset);
     if (problem) {
       return `assets[${i}]: ${problem}`;
     }
+  }
+  return undefined;
+}
+
+function workspaceReferencedProblem(workspace: unknown): string | undefined {
+  if (!isRecord(workspace) || workspace.referenced === undefined) {
+    return undefined;
+  }
+  const { referenced } = workspace;
+  if (
+    !Array.isArray(referenced) ||
+    !referenced.every((r) => isRecord(r) && ASSET_TYPES.includes(r.type) && isNonEmptyString(r.name))
+  ) {
+    return 'workspace.referenced must list assets with a type and a name';
   }
   return undefined;
 }
@@ -174,6 +204,21 @@ export function externalDependencies(assets: BundleAsset[]): Dependency[] {
   for (const dep of assets.flatMap((a) => a.dependencies)) {
     if (!inFile.has(key(dep))) {
       result.set(key(dep), dep);
+    }
+  }
+  return [...result.values()];
+}
+
+/**
+ * What the target org must already have for the file to import: the dependencies of its assets that aren't in
+ * the file, and what the workspace only references. Without repeats (API names are unique ignoring case).
+ */
+export function requiredInTarget(bundle: Pick<Bundle, 'assets' | 'workspace'>): AssetRef[] {
+  const key = (r: AssetRef): string => `${r.type}:${r.name.toLowerCase()}`;
+  const result = new Map<string, AssetRef>();
+  for (const ref of [...externalDependencies(bundle.assets), ...(bundle.workspace?.referenced ?? [])]) {
+    if (!result.has(key(ref))) {
+      result.set(key(ref), { type: ref.type, name: ref.name });
     }
   }
   return [...result.values()];

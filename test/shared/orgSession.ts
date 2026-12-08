@@ -24,6 +24,7 @@ import JSZip from 'jszip';
 import type { TableauNextExportResult } from '../../src/commands/tableau-next/export.js';
 import type { TableauNextImportResult } from '../../src/commands/tableau-next/import.js';
 import { type Bundle, readBundle } from '../../src/shared/bundle.js';
+import { type AnalyticsVersion, parseReleaseName } from '../../src/shared/version.js';
 
 // What the round-trip NUTs share: the env they need, logging in to the source and target orgs, REST calls and
 // plugin commands with retries, and cleanup. Locally they use orgs you already logged in to with
@@ -343,6 +344,25 @@ export class OrgSession {
     }
     expect(readBack.shellOutput.code, `read-back export failed: ${String(readBack.jsonOutput?.message)}`).to.equal(0);
     return readBundle(readBack.jsonOutput?.result.path as string);
+  }
+
+  /**
+   * The org's analytics version, read straight from `/releaseVersion.jsp` (not through the plugin), so tests
+   * can check the version the plugin picks against one it didn't compute.
+   */
+  public async analyticsVersion(org: string): Promise<AnalyticsVersion> {
+    const { shellOutput } = await withRetries(
+      `reading the release version of ${org}`,
+      () =>
+        execCmd(`api request rest "/releaseVersion.jsp" --target-org ${org}`, {
+          cli: 'sf',
+          env: { ...cliEnv(), NO_COLOR: '1', FORCE_COLOR: '0' },
+          cwd: this.session.dir,
+        }),
+      ({ shellOutput: { code, stdout, stderr } }) => code !== 0 && NETWORK_ERROR.test(`${stdout}${stderr}`)
+    );
+    expect(shellOutput.code, `Couldn't read the release version of ${org}:\n${shellOutput.stderr}`).to.equal(0);
+    return parseReleaseName(shellOutput.stdout);
   }
 
   /** Creates a workspace for this run, recorded for cleanup like any asset. */

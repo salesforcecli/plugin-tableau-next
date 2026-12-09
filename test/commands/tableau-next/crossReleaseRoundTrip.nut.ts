@@ -18,12 +18,7 @@ import { expect } from 'chai';
 import type { TableauNextExportResult } from '../../../src/commands/tableau-next/export.js';
 import { readBundle } from '../../../src/shared/bundle.js';
 import {
-  type AnalyticsVersion,
-  compareAnalyticsVersions,
-  formatAnalyticsVersion,
-  minAnalyticsVersion,
-} from '../../../src/shared/version.js';
-import {
+  type CoreRelease,
   dashboardIn,
   describeWithOrgs,
   editExport,
@@ -34,15 +29,32 @@ import {
 } from '../../shared/orgSession.js';
 
 // Export and import between orgs on different releases, such as a newer sandbox (source) to an older
-// production org (target). Each org's version is read from /releaseVersion.jsp, not through the plugin, and
-// the test checks that export reads at the lower of the two and that import refuses a file newer than the
-// target before writing anything. Uses a dashboard with a text widget, so it needs no data model objects.
+// production org (target). The test checks that export reads at the lower of the two versions and that import
+// refuses a file newer than the target before writing anything. Uses a dashboard with a text widget, so it
+// needs no data model objects.
+//
+// The expected versions come from each org's /releaseVersion.jsp, fetched and parsed by the test, and converted
+// and compared below without src/shared/version.ts. So a bug there (a wrong release mapping, a patch compared
+// as text) makes the plugin and this test disagree instead of both being wrong.
 //
 // With the orgs on the same version the checks still run, but only the edited-file refusal tests anything
 // beyond the other round trips. The real newer-file refusal runs only when the source is newer.
 
+/** An analytics version: release 68, patch 14 is "68.14". */
+type Version = { major: number; patch: number };
+
+/** Core releases step by 2 per analytics release, and 264 is 68: 264.14 -> 68.14, 266.0 -> 69.00. */
+const toVersion = ({ release, patch }: CoreRelease): Version => {
+  expect(release % 2, `core release ${release} is odd`).to.equal(0);
+  return { major: 68 + (release - 264) / 2, patch };
+};
+/** The export file's form: "68.14", "69.00", the patch always two digits. */
+const format = ({ major, patch }: Version): string => `${major}.${patch < 10 ? '0' : ''}${patch}`;
+const isNewer = (a: Version, b: Version): boolean => a.major > b.major || (a.major === b.major && a.patch > b.patch);
+const lower = (a: Version, b: Version): Version => (isNewer(a, b) ? b : a);
+
 /** One patch above `version`, and the first patch of the next release. */
-const newerThan = (version: AnalyticsVersion): AnalyticsVersion[] => [
+const newerThan = (version: Version): Version[] => [
   { major: version.major, patch: version.patch + 1 },
   { major: version.major + 1, patch: 0 },
 ];
@@ -52,8 +64,8 @@ describeWithOrgs('tableau-next cross-release round trip NUTs', () => {
   const { sourceOrg, sourceWorkspace, targetOrg } = orgs;
   const dashboard = uniqueName('NUT_XRelease');
   const target = dashboardIn(targetOrg, dashboard);
-  let sourceVersion: AnalyticsVersion;
-  let targetVersion: AnalyticsVersion;
+  let sourceVersion: Version;
+  let targetVersion: Version;
   let exported: TableauNextExportResult;
 
   const exportWith = async (what: string, versionFlag: string, dir: string): Promise<TableauNextExportResult> => {
@@ -75,7 +87,7 @@ describeWithOrgs('tableau-next cross-release round trip NUTs', () => {
       expect(failure.name, `--dry-run ${String(dryRun)}: ${String(failure.message)}`).to.equal(
         'TargetVersionTooLowError'
       );
-      expect(failure.message).to.include(fileVersion).and.include(formatAnalyticsVersion(targetVersion));
+      expect(failure.message).to.include(fileVersion).and.include(format(targetVersion));
     }
     expect(await orgs.find(targetOrg, target.what, target.path), `${dashboard} was written`).to.equal(undefined);
   };
@@ -83,13 +95,9 @@ describeWithOrgs('tableau-next cross-release round trip NUTs', () => {
   before(async function () {
     await orgs.start();
     await orgs.probeExport(this, `--dashboard ${dashboard}`);
-    sourceVersion = await orgs.analyticsVersion(sourceOrg);
-    targetVersion = await orgs.analyticsVersion(targetOrg);
-    log(
-      `Source ${sourceOrg} is at ${formatAnalyticsVersion(
-        sourceVersion
-      )}, target ${targetOrg} at ${formatAnalyticsVersion(targetVersion)}`
-    );
+    sourceVersion = toVersion(await orgs.coreRelease(sourceOrg));
+    targetVersion = toVersion(await orgs.coreRelease(targetOrg));
+    log(`Source ${sourceOrg} is at ${format(sourceVersion)}, target ${targetOrg} at ${format(targetVersion)}`);
     expect(await orgs.find(targetOrg, target.what, target.path), `${dashboard} already exists`).to.equal(undefined);
     await orgs.create(dashboardIn(sourceOrg, dashboard), '/tableau/dashboards', {
       ...readFixture('round-trip-dashboard.json'),
@@ -104,19 +112,19 @@ describeWithOrgs('tableau-next cross-release round trip NUTs', () => {
   after(() => orgs.cleanUp());
 
   it('exports at the lower of the source and target versions', async () => {
-    const lower = formatAnalyticsVersion(minAnalyticsVersion(sourceVersion, targetVersion));
+    const expected = format(lower(sourceVersion, targetVersion));
     exported = await exportWith('export for the target org', `--target-org ${targetOrg}`, 'for-target');
-    expect(exported.exportedAtVersion).to.equal(lower);
+    expect(exported.exportedAtVersion).to.equal(expected);
     // The version import checks is the one in the file's manifest.
-    expect((await readBundle(exported.path)).exportedAtVersion).to.equal(lower);
+    expect((await readBundle(exported.path)).exportedAtVersion).to.equal(expected);
   });
 
   it('refuses a file read at the newer source version, before writing anything', async function () {
-    if (compareAnalyticsVersions(sourceVersion, targetVersion) <= 0) {
+    if (!isNewer(sourceVersion, targetVersion)) {
       log(`Skipping: ${sourceOrg} isn't newer than ${targetOrg}, so it can't export a file the target refuses.`);
       this.skip();
     }
-    const atSource = formatAnalyticsVersion(sourceVersion);
+    const atSource = format(sourceVersion);
     const newer = await exportWith('export at the source version', `--target-version ${atSource}`, 'at-source');
     expect(newer.exportedAtVersion).to.equal(atSource);
     await expectRefused(newer.path, atSource);
@@ -124,7 +132,7 @@ describeWithOrgs('tableau-next cross-release round trip NUTs', () => {
 
   it('refuses a file whose version is above the target version, before writing anything', async () => {
     expect(exported, 'export failed').to.not.equal(undefined);
-    for (const version of newerThan(targetVersion).map(formatAnalyticsVersion)) {
+    for (const version of newerThan(targetVersion).map(format)) {
       // eslint-disable-next-line no-await-in-loop
       const file = await editExport(exported.path, join(orgs.dir, `edited-${version}`, 'export.zip'), (path, json) =>
         path === 'manifest.json' || path.endsWith('/metadata.json') ? { ...json, exportVersion: version } : undefined

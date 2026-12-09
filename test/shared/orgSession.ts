@@ -24,7 +24,9 @@ import JSZip from 'jszip';
 import type { TableauNextExportResult } from '../../src/commands/tableau-next/export.js';
 import type { TableauNextImportResult } from '../../src/commands/tableau-next/import.js';
 import { type Bundle, readBundle } from '../../src/shared/bundle.js';
-import { type AnalyticsVersion, parseReleaseName } from '../../src/shared/version.js';
+
+/** A core release and its patch, as an org's `/releaseVersion.jsp` shows them: 264.14 for "ReleaseName=264.14.2". */
+export type CoreRelease = { release: number; patch: number };
 
 // What the round-trip NUTs share: the env they need, logging in to the source and target orgs, REST calls and
 // plugin commands with retries, and cleanup. Locally they use orgs you already logged in to with
@@ -347,10 +349,11 @@ export class OrgSession {
   }
 
   /**
-   * The org's analytics version, read straight from `/releaseVersion.jsp` (not through the plugin), so tests
-   * can check the version the plugin picks against one it didn't compute.
+   * The org's core release and patch as `/releaseVersion.jsp` shows them ("ReleaseName=264.14.2" is release
+   * 264, patch 14). Fetched and parsed here, without the plugin's client or version.ts, so tests can check the
+   * version the plugin picks against one it didn't compute. Dev workspaces show only the release: patch 0.
    */
-  public async analyticsVersion(org: string): Promise<AnalyticsVersion> {
+  public async coreRelease(org: string): Promise<CoreRelease> {
     const { shellOutput } = await withRetries(
       `reading the release version of ${org}`,
       () =>
@@ -362,7 +365,11 @@ export class OrgSession {
       ({ shellOutput: { code, stdout, stderr } }) => code !== 0 && NETWORK_ERROR.test(`${stdout}${stderr}`)
     );
     expect(shellOutput.code, `Couldn't read the release version of ${org}:\n${shellOutput.stderr}`).to.equal(0);
-    return parseReleaseName(shellOutput.stdout);
+    const match = shellOutput.stdout.match(/ReleaseName=(\d+)(?:\.(\d+))?/);
+    expect(match, `No ReleaseName in the release page of ${org}:\n${shellOutput.stdout.slice(0, 500)}`).to.not.equal(
+      null
+    );
+    return { release: Number(match![1]), patch: Number(match![2] ?? '0') };
   }
 
   /** Creates a workspace for this run, recorded for cleanup like any asset. */

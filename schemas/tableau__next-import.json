@@ -55,7 +55,16 @@
     },
     "ImportAction": {
       "type": "string",
-      "enum": ["created", "updated", "skipped", "would-create", "would-update"]
+      "enum": [
+        "created",
+        "updated",
+        "skipped",
+        "would-create",
+        "would-update",
+        "referenced",
+        "would-reference",
+        "already-referenced"
+      ]
     }
   }
 }

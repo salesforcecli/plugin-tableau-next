@@ -375,26 +375,39 @@ describe('TableauClient requests', () => {
       }
     });
 
-    it('getCreatedAssetIds keeps only the ids of Created assets', async () => {
+    it('getWorkspaceAssets returns every asset with its usage type', async () => {
       request.resolves({
         workspaceAssets: [
           { assetId: '1AK1', assetUsageType: 'Created' },
           { assetId: '1AK2', assetUsageType: 'Referenced' },
           { assetUsageType: 'Created' },
-          { assetId: 42, assetUsageType: 'Created' },
-          { assetId: '0FK3', assetUsageType: 'Created' },
         ],
       });
 
-      const ids = await client.getCreatedAssetIds('My WS');
+      const assets = await client.getWorkspaceAssets('My WS');
 
-      expect([...ids]).to.deep.equal(['1AK1', '0FK3']);
-      expect(request.firstCall.args[0]).to.equal('/services/data/v62.0/tableau/workspaces/My%20WS/assets');
+      expect([...assets]).to.deep.equal([
+        ['1AK1', 'Created'],
+        ['1AK2', 'Referenced'],
+      ]);
+      expect(request.callCount).to.equal(1);
     });
 
-    it('getCreatedAssetIds returns an empty set when the page has no assets', async () => {
+    it('addReferencedAsset posts the asset as Referenced, without a minorVersion', async () => {
       request.resolves({});
-      expect((await client.getCreatedAssetIds('WS')).size).to.equal(0);
+
+      await client.addReferencedAsset('My WS', 'Dashboard', '0FKabc');
+      await client.addReferencedAsset('My WS', 'Visualization', '1AKabc');
+      await client.addReferencedAsset('My WS', 'SemanticModel', '2SMabc');
+
+      expect(request.firstCall.args[0]).to.deep.equal({
+        method: 'POST',
+        url: '/services/data/v62.0/tableau/workspaces/My%20WS/assets',
+        body: JSON.stringify({ assetId: '0FKabc', assetType: 'AnalyticsDashboard', assetUsageType: 'Referenced' }),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      expect(JSON.parse(request.secondCall.args[0].body as string).assetType).to.equal('AnalyticsVisualization');
+      expect(JSON.parse(request.thirdCall.args[0].body as string).assetType).to.equal('SemanticModel');
     });
   });
 

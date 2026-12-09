@@ -112,3 +112,9 @@ Create them in the target org first, with the same developer names.
 The semantic models need these dataspaces in the target org:
 %s
 Create the dataspace in the target org with the same name and prefix, and give yourself access to it.
+
+# error.MissingReferencedAssets
+
+The exported workspace references these assets, which are missing from the target org, or you can't see them:
+%s
+Create them in the target org first, with the same API names, or share them with you. The import adds them to the workspace as Referenced.

@@ -422,7 +422,11 @@ describe('exportAssets', () => {
         assets: [{ apiName: 'WS', type: 'Workspace' }],
       });
       expect(names(bundle.assets)).to.deep.equal(['SemanticModel S1', 'Visualization V1', 'Dashboard Dash']);
-      expect(bundle.workspace).to.deep.equal({ name: 'WS', label: 'Sales' });
+      expect(bundle.workspace).to.deep.equal({
+        name: 'WS',
+        label: 'Sales',
+        referenced: [{ type: 'Visualization', name: 'Shared_Viz' }],
+      });
       expect(root).to.equal(undefined);
       expect(externalDependencies(bundle.assets)).to.deep.equal([{ type: 'Visualization', name: 'Shared_Viz' }]);
     });

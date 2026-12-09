@@ -30,8 +30,8 @@ type Json = Record<string, any>;
 /**
  * The contract of POST /app-assets/action/metadata-export (core, release 264). One call exports the requested
  * assets at `targetVersion`, all or nothing, and with `includeDependencies` the assets they depend on too
- * (recursively; never what a workspace only references, which its metadata.json still lists). The answer is a zip (see exportZip.ts); errors are
- * still Connect JSON errors.
+ * (recursively; never what a workspace only references, which its metadata.json still lists). The answer is a
+ * zip (see exportZip.ts); errors are still Connect JSON errors.
  */
 export const MAX_ASSETS_PER_CALL = 200;
 

@@ -271,7 +271,10 @@ function mergeErrors(first: unknown, second: unknown): unknown {
   return first;
 }
 
-/** The workspace assets API answers an asset it already has with 304 DUPLICATE_VALUE (jsforce may surface it as an error). */
+/**
+ * The workspace assets API answers an asset it already has with 304 DUPLICATE_VALUE (jsforce may surface it as
+ * an error).
+ */
 function isDuplicate(e: unknown): boolean {
   const err = e as { errorCode?: string; statusCode?: number; message?: string } | null;
   return Boolean(err && `${err.errorCode ?? ''} ${err.message ?? ''}`.includes('DUPLICATE_VALUE'));

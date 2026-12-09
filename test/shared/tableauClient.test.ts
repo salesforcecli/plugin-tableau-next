@@ -375,28 +375,6 @@ describe('TableauClient requests', () => {
       }
     });
 
-    it('getCreatedAssetIds keeps only the ids of Created assets', async () => {
-      request.resolves({
-        workspaceAssets: [
-          { assetId: '1AK1', assetUsageType: 'Created' },
-          { assetId: '1AK2', assetUsageType: 'Referenced' },
-          { assetUsageType: 'Created' },
-          { assetId: 42, assetUsageType: 'Created' },
-          { assetId: '0FK3', assetUsageType: 'Created' },
-        ],
-      });
-
-      const ids = await client.getCreatedAssetIds('My WS');
-
-      expect([...ids]).to.deep.equal(['1AK1', '0FK3']);
-      expect(request.firstCall.args[0]).to.equal('/services/data/v62.0/tableau/workspaces/My%20WS/assets');
-    });
-
-    it('getCreatedAssetIds returns an empty set when the page has no assets', async () => {
-      request.resolves({});
-      expect((await client.getCreatedAssetIds('WS')).size).to.equal(0);
-    });
-
     it('getWorkspaceAssets returns every asset with its usage type', async () => {
       request.resolves({
         workspaceAssets: [

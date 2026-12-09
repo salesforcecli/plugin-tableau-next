@@ -174,15 +174,10 @@ export class TableauClient {
     return assets;
   }
 
-  /** Ids of the assets created in a workspace (not those it only references from another workspace). */
-  public async getCreatedAssetIds(idOrApiName: string): Promise<Set<string>> {
-    const assets = await this.getWorkspaceAssets(idOrApiName);
-    return new Set([...assets].filter(([, usage]) => usage === 'Created').map(([id]) => id));
-  }
-
   /**
    * Adds an asset that already exists to a workspace as Referenced. Answers 304 (DUPLICATE_VALUE) if the workspace
-   * already has the asset, in either usage; resolves to false then, true when it was added. The resource doesn't take `minorVersion`, so none is sent.
+   * already has the asset, in either usage; resolves to false then, true when it was added. The resource doesn't take `minorVersion`,
+   * so none is sent.
    */
   public async addReferencedAsset(workspaceIdOrApiName: string, type: AssetType, assetId: string): Promise<boolean> {
     const body = await this.request<unknown>({

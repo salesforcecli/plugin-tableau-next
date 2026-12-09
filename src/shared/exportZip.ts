@@ -189,7 +189,8 @@ export function bundleFromExportZip({ manifest, entries }: ExportZip): Bundle {
 /**
  * What the workspace only references, from its metadata: the dependencies with usage type Referenced, of the types
  * import can add. Without repeats, and without any that is also in the file (those are created in the target
- * workspace). The server's export leaves these assets out, so the workspace's metadata is the only place that names them.
+ * workspace). The server's export leaves these assets out, so the workspace's metadata is the only place that
+ * names them.
  */
 function workspaceReferences(entries: ZipEntry[], inFile: Map<string, string>): AssetRef[] {
   const seen = new Set<string>();

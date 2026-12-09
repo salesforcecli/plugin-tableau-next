@@ -1,5 +1,13 @@
-# 1.0.0 (2026-12-01)
+# 1.1.0 (2026-12-09)
+
+### Bug Fixes
+
+- **deps:** Bump @salesforce/core from 9.4.5 to 9.6.0 ([#2](https://github.com/salesforcecli/plugin-tableau-next/issues/2)) ([a7793fb](https://github.com/salesforcecli/plugin-tableau-next/commit/a7793fbbf599cb0033d03da1b8a69a59c89cefeb))
+- **deps:** Bump cross-spawn from 7.0.6 to 7.1.2 ([126ca91](https://github.com/salesforcecli/plugin-tableau-next/commit/126ca91b14c996a5d592e90b2b7239579088f617))
+- **deps:** Bump websocket-driver from 0.7.5 to 0.8.3 ([2c24022](https://github.com/salesforcecli/plugin-tableau-next/commit/2c240228d243353339ebcbd345c77cd0155ddcf7))
+- **deps:** Bump ws from 8.22.2 to 8.23.1 ([1d07d0f](https://github.com/salesforcecli/plugin-tableau-next/commit/1d07d0f73363ba9822a662b37ddfd04ad922f15e))
 
 ### Features
 
-- initial release: `sf tableau-next export` and `sf tableau-next import` copy Tableau Next assets (workspaces, dashboards, visualizations and semantic models, with their dependencies) from one org to another
+- import a workspace's pure references (W-25045930) ([#12](https://github.com/salesforcecli/plugin-tableau-next/issues/12)) ([05e927d](https://github.com/salesforcecli/plugin-tableau-next/commit/05e927ded05035aba187194bb17733e610a63d61))
+- initial import of the Tableau Next sf CLI plugin ([#1](https://github.com/salesforcecli/plugin-tableau-next/issues/1)) ([90eded2](https://github.com/salesforcecli/plugin-tableau-next/commit/90eded27d03fa0f26d25c17dcfbba6f6e1af9f79))

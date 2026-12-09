@@ -243,7 +243,7 @@ FLAG DESCRIPTIONS
     with the metadata export API.
 ```
 
-_See code: [src/commands/tableau-next/export.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/1.0.0/src/commands/tableau-next/export.ts)_
+_See code: [src/commands/tableau-next/export.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/0.1.0/src/commands/tableau-next/export.ts)_
 
 ## `sf tableau-next import`
 
@@ -291,6 +291,13 @@ DESCRIPTION
   --dry-run to check everything without writing anything: with --overwrite it reports what would be created or updated,
   without it it fails the same way if an asset already exists.
 
+  If the file came from a workspace, it also lists the assets the workspace only references. They must already exist in
+  the target org: if any is missing (or you can't see it) the import stops before writing anything, even with --dry-run,
+  and lists every one. After the assets are saved, each is added to the destination workspace as Referenced (action
+  "referenced"); one the workspace already has, as Referenced or Created, is left as it is ("already-referenced"), so
+  running the import again changes nothing there. With --dry-run the actions are "would-reference" and
+  "already-referenced".
+
   Assets are saved one at a time. If a save fails, the import stops and the error lists each asset in the file: saved
   (created or updated, with its id), failed, or not attempted (with --json, in the error's data as "saved" and
   "notSaved"). Nothing is rolled back. If some assets were saved, the command exits with code 68 (partial success)
@@ -326,6 +333,6 @@ FLAG DESCRIPTIONS
     so this can't be lower than that version.
 ```
 
-_See code: [src/commands/tableau-next/import.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/1.0.0/src/commands/tableau-next/import.ts)_
+_See code: [src/commands/tableau-next/import.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/0.1.0/src/commands/tableau-next/import.ts)_
 
 <!-- commandsstop -->

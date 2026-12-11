@@ -92,11 +92,7 @@ export async function importBundle(
       bundle.source ? ` from org ${bundle.source.orgId}` : ''
     }`
   );
-  // Data Apps import only through the server's import API, which this plugin doesn't call yet (W-24880026).
-  const dataApps = bundle.assets.filter((a) => a.type === 'DataApp');
-  if (dataApps.length > 0) {
-    throw messages.createError('error.DataAppImportUnsupported', [dataApps.map((a) => `  - ${a.name}`).join('\n')]);
-  }
+  assertNoDataApps(bundle);
   const version = await checkVersion(client, bundle, options.apiVersion, debug);
 
   const workspace = await findWorkspace(client, options.destinationWorkspace);
@@ -817,6 +813,17 @@ function widgetSourceType(widget: Json): Dependency['type'] | undefined {
       return 'SemanticModel';
     default:
       return undefined;
+  }
+}
+
+/**
+ * Data Apps import only through the server's import API, which this plugin doesn't call yet (W-24880026).
+ * A workspace that only references one counts too: it would be added as a reference.
+ */
+function assertNoDataApps(bundle: Bundle): void {
+  const dataApps = [...bundle.assets, ...(bundle.workspace?.referenced ?? [])].filter((a) => a.type === 'DataApp');
+  if (dataApps.length > 0) {
+    throw messages.createError('error.DataAppImportUnsupported', [dataApps.map((a) => `  - ${a.name}`).join('\n')]);
   }
 }
 

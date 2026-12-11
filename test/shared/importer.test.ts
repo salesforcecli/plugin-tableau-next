@@ -207,6 +207,24 @@ describe('importBundle', () => {
     expect(client.createAsset.called).to.be.false;
   });
 
+  it('fails a file whose workspace only references a Data App', async () => {
+    const withRef: Bundle = {
+      ...bundle([model]),
+      workspace: { name: 'Src_WS', label: 'Src', referenced: [{ type: 'DataApp', name: 'Other_App' }] },
+    };
+
+    let error: unknown;
+    try {
+      await importBundle(client, withRef, options);
+    } catch (e) {
+      error = e;
+    }
+
+    expect(error).to.be.instanceOf(SfError);
+    expect((error as SfError).message).to.include('Other_App');
+    expect(client.findAsset.called).to.be.false;
+  });
+
   describe('after a partial import', () => {
     const fail = new Error('Widget visualization_1 is invalid.');
 

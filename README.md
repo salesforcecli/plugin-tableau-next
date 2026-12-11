@@ -30,9 +30,13 @@ file): a `manifest.json` plus, for each asset,
 `<folder>/<API name>/payload.json` (the POST-ready body) and `metadata.json` (what it depends on). Assets
 are named by API name, never by record id.
 
-`--dashboard`, `--visualization` and `--semantic-model` can be repeated and combined. Every asset named
+`--dashboard`, `--visualization`, `--semantic-model` and `--data-app` can be repeated and combined. Every asset named
 goes into one API call and one file (at most 200 assets, dependencies included). `--workspace` is used on
 its own.
+
+A Data App is exported as its source files, from its latest published version (drafts aren't copied), under
+`dataApps/<API name>/`. Apps with SQL or SObject sources can't be exported. This plugin doesn't import Data Apps
+yet: `import` fails a file that contains one, before writing anything.
 
 With `--with-dependencies`, what the assets use is exported into the same file too, recursively: a
 dashboard's visualizations, the semantic models they use, and the base models those extend. Import then
@@ -194,8 +198,8 @@ DESCRIPTION
   import checks these before writing anything.
 
   Name what to export with at least one asset flag: either --workspace on its own, or any of --dashboard,
-  --visualization, and --semantic-model. Pass those three as many times as you like, and combine them: every asset named
-  goes into the same call and the same file, up to 200 assets including dependencies.
+  --visualization, --semantic-model, and --data-app. Pass those four as many times as you like, and combine them: every
+  asset named goes into the same call and the same file, up to 200 assets including dependencies.
 
   With --with-dependencies, what the assets depend on is exported into the same file too, recursively: a dashboard's
   visualizations, the semantic models they use and the base models those extend. One import then brings them all and
@@ -206,6 +210,9 @@ DESCRIPTION
   they depend on. Assets the workspace only references belong to another workspace, so they aren't exported, but the
   file lists them and the target org must already have them: import adds each to the destination workspace as
   Referenced. Import the file with --destination-workspace; the workspace must already exist in the target org.
+
+  A Data App is exported from its latest published version, as its source files; drafts aren't copied. Apps with SQL or
+  SObject sources can't be exported. Importing a Data App isn't supported by this plugin yet.
 
 EXAMPLES
   Export a dashboard from a sandbox for import into production:
@@ -231,6 +238,10 @@ EXAMPLES
 
     $ sf tableau-next export --source-org my-sbx --target-org my-prod --semantic-model Superstore_Sales
 
+  Export a Data App together with its semantic models:
+
+    $ sf tableau-next export --source-org my-sbx --target-org my-prod --data-app Sales_Insights --with-dependencies
+
   Export everything a workspace created, with what its assets use:
 
     $ sf tableau-next export --source-org my-sbx --target-org my-prod --workspace Sales_Workspace
@@ -243,7 +254,7 @@ FLAG DESCRIPTIONS
     with the metadata export API.
 ```
 
-_See code: [src/commands/tableau-next/export.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/0.1.0/src/commands/tableau-next/export.ts)_
+_See code: [src/commands/tableau-next/export.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/v1.1.0/src/commands/tableau-next/export.ts)_
 
 ## `sf tableau-next import`
 
@@ -333,6 +344,6 @@ FLAG DESCRIPTIONS
     so this can't be lower than that version.
 ```
 
-_See code: [src/commands/tableau-next/import.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/0.1.0/src/commands/tableau-next/import.ts)_
+_See code: [src/commands/tableau-next/import.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/v1.1.0/src/commands/tableau-next/import.ts)_
 
 <!-- commandsstop -->

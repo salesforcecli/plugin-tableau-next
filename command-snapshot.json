@@ -7,6 +7,7 @@
     "flags": [
       "api-version",
       "dashboard",
+      "data-app",
       "flags-dir",
       "json",
       "output-dir",

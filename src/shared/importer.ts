@@ -14,7 +14,16 @@
  * limitations under the License.
  */
 import { Messages, SfError } from '@salesforce/core';
-import { AssetRef, AssetType, Bundle, BundleAsset, Dependency, externalDependencies, importOrder } from './bundle.js';
+import {
+  AssetRef,
+  AssetType,
+  Bundle,
+  BundleAsset,
+  Dependency,
+  externalDependencies,
+  importOrder,
+  TableauAssetType,
+} from './bundle.js';
 import { DebugLog, debugLog } from './debug.js';
 import { createNamedError } from './errors.js';
 import { decodeHtmlEntities } from './convert.js';
@@ -83,6 +92,11 @@ export async function importBundle(
       bundle.source ? ` from org ${bundle.source.orgId}` : ''
     }`
   );
+  // Data Apps import only through the server's import API, which this plugin doesn't call yet (W-24880026).
+  const dataApps = bundle.assets.filter((a) => a.type === 'DataApp');
+  if (dataApps.length > 0) {
+    throw messages.createError('error.DataAppImportUnsupported', [dataApps.map((a) => `  - ${a.name}`).join('\n')]);
+  }
   const version = await checkVersion(client, bundle, options.apiVersion, debug);
 
   const workspace = await findWorkspace(client, options.destinationWorkspace);
@@ -336,8 +350,8 @@ async function save(
     return exists ? client.updateSemanticModel(asset.name, body, version) : client.createSemanticModel(body, version);
   }
   return exists
-    ? client.updateAsset(asset.type, asset.name, body, version)
-    : client.createAsset(asset.type, body, version);
+    ? client.updateAsset(tableauType(asset.type), asset.name, body, version)
+    : client.createAsset(tableauType(asset.type), body, version);
 }
 
 async function findWorkspace(client: TableauClient, name: string): Promise<Json | undefined> {
@@ -483,7 +497,7 @@ async function findExisting(
       existing:
         asset.type === 'SemanticModel'
           ? await client.findSemanticModel(asset.name)
-          : await client.findAsset(asset.type, asset.name),
+          : await client.findAsset(tableauType(asset.type), asset.name),
     }))
   );
   const inOtherWorkspace = (asset: BundleAsset, existing: Json): boolean =>
@@ -599,7 +613,7 @@ async function checkReferenced(
         found =
           ref.type === 'SemanticModel'
             ? await client.findSemanticModel(ref.name)
-            : await client.findAsset(ref.type, ref.name);
+            : await client.findAsset(tableauType(ref.type), ref.name);
       } catch (e) {
         if (!isAccessDenied(e)) {
           throw e;
@@ -804,4 +818,12 @@ function widgetSourceType(widget: Json): Dependency['type'] | undefined {
     default:
       return undefined;
   }
+}
+
+/** Data Apps are refused before any lookup or write, so this only narrows the type for the Connect calls. */
+function tableauType(type: Exclude<AssetType, 'SemanticModel'>): TableauAssetType {
+  if (type === 'DataApp') {
+    throw new Error('Data Apps are not imported by this plugin');
+  }
+  return type;
 }

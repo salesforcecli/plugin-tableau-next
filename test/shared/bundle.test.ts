@@ -221,6 +221,11 @@ describe('importOrder', () => {
     expect(order.map((x) => x.name)).to.deep.equal(['Base', 'Ext', 'V', 'D']);
   });
 
+  it('puts Data Apps last', () => {
+    const order = importOrder([a('DataApp', 'A', ['M']), a('Dashboard', 'D'), a('SemanticModel', 'M')]);
+    expect(order.map((x) => x.name)).to.deep.equal(['M', 'D', 'A']);
+  });
+
   it('places a base model first even when the extension spells its name in another case', () => {
     const order = importOrder([a('SemanticModel', 'Ext', ['BASE']), a('SemanticModel', 'Base')]);
     expect(order.map((x) => x.name)).to.deep.equal(['Base', 'Ext']);

@@ -64,8 +64,12 @@ export default class TableauNextExport extends SfCommand<TableauNextExportResult
     // Repeatable and combinable: every asset named goes into the one export call and the one file.
     dashboard: Flags.string({
       multiple: true,
-      atLeastOne: ['dashboard', 'visualization', 'semantic-model', 'workspace'],
+      atLeastOne: ['dashboard', 'visualization', 'semantic-model', 'data-app', 'workspace'],
       summary: messages.getMessage('flags.dashboard.summary'),
+    }),
+    'data-app': Flags.string({
+      multiple: true,
+      summary: messages.getMessage('flags.data-app.summary'),
     }),
     visualization: Flags.string({
       multiple: true,
@@ -76,7 +80,7 @@ export default class TableauNextExport extends SfCommand<TableauNextExportResult
       summary: messages.getMessage('flags.semantic-model.summary'),
     }),
     workspace: Flags.string({
-      exclusive: ['dashboard', 'visualization', 'semantic-model'],
+      exclusive: ['dashboard', 'visualization', 'semantic-model', 'data-app'],
       summary: messages.getMessage('flags.workspace.summary'),
     }),
     'with-dependencies': Flags.boolean({
@@ -112,6 +116,7 @@ export default class TableauNextExport extends SfCommand<TableauNextExportResult
           ...(flags.dashboard ?? []).map((apiName) => ({ type: 'Dashboard' as const, apiName })),
           ...(flags.visualization ?? []).map((apiName) => ({ type: 'Visualization' as const, apiName })),
           ...(flags['semantic-model'] ?? []).map((apiName) => ({ type: 'SemanticModel' as const, apiName })),
+          ...(flags['data-app'] ?? []).map((apiName) => ({ type: 'DataApp' as const, apiName })),
         ]);
     const named = targets.map((t) => `${t.type} ${t.apiName}`).join(', ');
 

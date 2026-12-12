@@ -243,7 +243,7 @@ FLAG DESCRIPTIONS
     with the metadata export API.
 ```
 
-_See code: [src/commands/tableau-next/export.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/0.1.0/src/commands/tableau-next/export.ts)_
+_See code: [src/commands/tableau-next/export.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/1.1.1/src/commands/tableau-next/export.ts)_
 
 ## `sf tableau-next import`
 
@@ -333,6 +333,6 @@ FLAG DESCRIPTIONS
     so this can't be lower than that version.
 ```
 
-_See code: [src/commands/tableau-next/import.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/0.1.0/src/commands/tableau-next/import.ts)_
+_See code: [src/commands/tableau-next/import.ts](https://github.com/salesforcecli/plugin-tableau-next/blob/1.1.1/src/commands/tableau-next/import.ts)_
 
 <!-- commandsstop -->

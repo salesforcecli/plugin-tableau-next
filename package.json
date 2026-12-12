@@ -1,7 +1,7 @@
 {
   "name": "@salesforce/plugin-tableau-next",
   "description": "Export and import Tableau Next dashboards and visualizations between orgs",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "Salesforce",
   "bugs": "https://github.com/forcedotcom/cli/issues",
   "dependencies": {

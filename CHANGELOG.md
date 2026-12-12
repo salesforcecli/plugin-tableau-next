@@ -1,4 +1,10 @@
-# 1.1.0 (2026-12-09)
+## [1.1.1](https://github.com/salesforcecli/plugin-tableau-next/compare/1.1.0...1.1.1) (2026-12-12)
+
+### Bug Fixes
+
+- **deps:** Bump @salesforce/core from 9.6.0 to 9.6.6 ([adf67d5](https://github.com/salesforcecli/plugin-tableau-next/commit/adf67d563ed566dcf8da6c5c01e0b44c7daa7734))
+
+# [1.1.0](https://github.com/salesforcecli/plugin-tableau-next/compare/90eded27d03fa0f26d25c17dcfbba6f6e1af9f79...1.1.0) (2026-12-09)
 
 ### Bug Fixes
 

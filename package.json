@@ -14,7 +14,7 @@
     "@oclif/plugin-command-snapshot": "^6.0.13",
     "@salesforce/cli-plugins-testkit": "^5.3.96",
     "@salesforce/dev-scripts": "^15.0.0",
-    "@salesforce/plugin-command-reference": "^3.1.163",
+    "@salesforce/plugin-command-reference": "^3.1.167",
     "@types/chai": "^4.3.20",
     "@types/mocha": "^10.0.10",
     "@types/node": "^22.20.7",

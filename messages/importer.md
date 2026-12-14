@@ -138,7 +138,7 @@ Target org %s is at release %s. Import needs release %s or later, with the Table
 
 # error.ImportFileTooLarge
 
-The file is too large to import: %s. The import API accepts at most %s MB (zipped and unzipped), %s files and %s assets.
+The file is too large to import: %s. The import API accepts at most %s MB and %s assets.
 
 # error.ImportFileTooLarge.actions
 

@@ -351,19 +351,3 @@ function metadataProblemOrValue(value: unknown, asset: ManifestAsset): AssetMeta
     dependencies: dependencies as ZipDependency[],
   };
 }
-
-/**
- * The number of entries and the size they inflate to, from the zip's own headers, for the import API's limits.
- * `uncompressedBytes` is undefined if jszip no longer exposes the sizes (the server checks it anyway).
- */
-export async function inspectZip(bytes: Buffer): Promise<{ entries: number; uncompressedBytes?: number }> {
-  const zip = await JSZip.loadAsync(bytes);
-  const files = Object.values(zip.files).filter((f) => !f.dir);
-  let total: number | undefined = 0;
-  for (const file of files) {
-    // eslint-disable-next-line no-underscore-dangle
-    const size = (file as unknown as { _data?: { uncompressedSize?: unknown } })._data?.uncompressedSize;
-    total = typeof size === 'number' && total !== undefined ? total + size : undefined;
-  }
-  return { entries: files.length, ...(total === undefined ? {} : { uncompressedBytes: total }) };
-}

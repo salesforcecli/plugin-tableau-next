@@ -30,11 +30,12 @@ const messages = Messages.loadMessages('@salesforce/plugin-tableau-next', 'impor
  * treats an unknown one as a failure, so a value the server adds later doesn't turn into a success.
  */
 
-/** The limits the server puts on the zip; a file over one is refused before it is sent. */
+/**
+ * The server's limits that the plugin checks before sending, because they cost nothing to check and spare an upload.
+ * The server checks all of its limits (also unzipped size and entries), so the plugin doesn't repeat those.
+ */
 export const IMPORT_LIMITS = {
   maxCompressedBytes: 10 * 1024 * 1024,
-  maxUncompressedBytes: 10 * 1024 * 1024,
-  maxEntries: 1000,
   maxAssets: 200,
 };
 

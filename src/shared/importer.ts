@@ -18,7 +18,6 @@ import { AssetRef, AssetType, Bundle, BundleAsset, importOrder } from './bundle.
 import { DebugLog, debugLog } from './debug.js';
 import { createNamedError } from './errors.js';
 import { decodeHtmlEntities } from './convert.js';
-import { inspectZip } from './exportZip.js';
 import {
   FIRST_IMPORT_VERSION,
   IMPORT_LIMITS,
@@ -118,7 +117,7 @@ export async function importBundle(
     }`
   );
   const { zip } = options;
-  await checkLimits(zip, assets.length);
+  checkLimits(zip, assets.length);
 
   const target = await checkVersions(client, bundle, options.apiVersion, debug);
   const workspace = await findWorkspace(client, options.destinationWorkspace);
@@ -146,13 +145,12 @@ export async function importBundle(
 }
 
 /** The server's limits, so a file over one fails here with the number rather than as a 400 from the server. */
-async function checkLimits(zip: Buffer, assetCount: number): Promise<void> {
+function checkLimits(zip: Buffer, assetCount: number): void {
   const mb = (bytes: number): string => (bytes / (1024 * 1024)).toFixed(1);
   const tooLarge = (problem: string): SfError =>
     createNamedError(messages, 'error.ImportFileTooLarge', 'ImportFileTooLargeError', [
       problem,
       mb(IMPORT_LIMITS.maxCompressedBytes),
-      IMPORT_LIMITS.maxEntries,
       IMPORT_LIMITS.maxAssets,
     ]);
   if (assetCount > IMPORT_LIMITS.maxAssets) {
@@ -160,13 +158,6 @@ async function checkLimits(zip: Buffer, assetCount: number): Promise<void> {
   }
   if (zip.length > IMPORT_LIMITS.maxCompressedBytes) {
     throw tooLarge(`it is ${mb(zip.length)} MB`);
-  }
-  const { entries, uncompressedBytes } = await inspectZip(zip);
-  if (entries > IMPORT_LIMITS.maxEntries) {
-    throw tooLarge(`it has ${entries} files`);
-  }
-  if (uncompressedBytes !== undefined && uncompressedBytes > IMPORT_LIMITS.maxUncompressedBytes) {
-    throw tooLarge(`it is ${mb(uncompressedBytes)} MB once unzipped`);
   }
 }
 

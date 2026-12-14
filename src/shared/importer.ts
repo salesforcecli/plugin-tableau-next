@@ -18,7 +18,7 @@ import { AssetType, Bundle, BundleAsset, importOrder } from './bundle.js';
 import { DebugLog, debugLog } from './debug.js';
 import { createNamedError } from './errors.js';
 import { decodeHtmlEntities } from './convert.js';
-import { inspectZip, writeExportZip } from './exportZip.js';
+import { inspectZip } from './exportZip.js';
 import {
   FIRST_IMPORT_VERSION,
   IMPORT_LIMITS,
@@ -88,8 +88,8 @@ export type ImportOptions = {
    * it the import fails, before writing anything (and in a dry run too), listing every asset that exists.
    */
   overwrite: boolean;
-  /** The file's bytes, when it is a zip: sent as they are. Without it (a JSON file), a zip is built from the bundle. */
-  zip?: Buffer;
+  /** The file's bytes: sent as they are. */
+  zip: Buffer;
   /** Called with what the import is waiting for, to show the user. */
   progress?: (message: string) => void;
   /** `--api-version`: the REST version of the calls can't be higher than this, and it can't be lower than the file's. */
@@ -117,7 +117,7 @@ export async function importBundle(
       bundle.source ? ` from org ${bundle.source.orgId}` : ''
     }`
   );
-  const zip = options.zip ?? (await writeExportZip({ ...bundle, assets }));
+  const { zip } = options;
   await checkLimits(zip, assets.length);
 
   const target = await checkVersions(client, bundle, options.apiVersion, debug);

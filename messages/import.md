@@ -6,7 +6,7 @@ Import Tableau Next dashboards, visualizations, and semantic models from an expo
 
 Sends the file to the target org's Tableau Next metadata import API, which checks it, imports the assets in dependency order (semantic models, then visualizations, then dashboards), links each to what it depends on, and reports the result of each asset. The command waits for the import to finish. It needs a target org on release 264.17 or later with the metadata import API enabled; for older orgs, use the previous major version of this plugin (sf plugins install @salesforce/plugin-tableau-next@1).
 
-Before sending, the command checks the file's size, the target org's release, that the target org's version can accept the file, and that the destination workspace exists. An export zip is sent as it is; a .json file from an earlier version of the plugin is zipped first.
+Before sending, the command checks the file's size, the target org's release, that the target org's version can accept the file, and that the destination workspace exists. The export zip is sent as it is.
 
 The server creates the file's assets in the destination workspace. If any asset in the file already exists there, the import stops before writing anything and lists them; pass --overwrite to update them instead (conflict mode Upsert). API names are unique across the org, so an existing asset must have been created in the destination workspace; if it was created in another workspace the import stops before writing anything, even with --overwrite. Use --dry-run to validate the import without writing anything (the server reports what it would create or update).
 
@@ -34,7 +34,7 @@ API name or ID of the workspace to import into. It must already exist.
 
 # flags.file.summary
 
-Export file created by "tableau-next export" (a .zip, or a .json from earlier versions of the plugin).
+Export file created by "tableau-next export" (a .zip).
 
 # flags.api-version.summary
 

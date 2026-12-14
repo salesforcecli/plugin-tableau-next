@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from 'chai';
@@ -22,27 +22,15 @@ import { MockTestOrgData, TestContext } from '@salesforce/core/testSetup';
 import { SfError } from '@salesforce/core';
 import { stubSfCommandUx } from '@salesforce/sf-plugins-core';
 import TableauNextImport, { TableauNextImportResult } from '../../../src/commands/tableau-next/import.js';
-import { Bundle } from '../../../src/shared/bundle.js';
 import { TableauClient } from '../../../src/shared/tableauClient.js';
 import { ImportJob, ImportJobAsset } from '../../../src/shared/metadataImport.js';
 import { buildServerZip } from '../../shared/zipFixture.js';
 
-const bundle: Bundle = {
-  formatVersion: 1,
-  exportedAt: '2026-10-08T00:00:00.000Z',
-  source: { orgId: '00Dsrc', instanceUrl: 'https://src', analyticsVersion: '68.07' },
-  exportedAtVersion: '68.00',
-  assets: [
-    {
-      type: 'Visualization',
-      sourceId: '1AKsrc',
-      name: 'Sales_By_Category',
-      label: 'Sales by Category',
-      dependencies: [],
-      definition: { name: 'Sales_By_Category', workspace: { id: '1Dysrc', name: 'Src_WS' } },
-    },
-  ],
-};
+const zipOf = async (...names: string[]): Promise<Buffer> =>
+  buildServerZip(
+    names.map((apiName) => ({ type: 'Visualization' as const, apiName })),
+    { exportVersion: '68.07' }
+  );
 
 const viz = (extra: Partial<ImportJobAsset> = {}): ImportJobAsset => ({
   apiName: 'Sales_By_Category',
@@ -70,8 +58,8 @@ describe('tableau-next import', () => {
   beforeEach(async () => {
     await $$.stubAuths(testOrg);
     ux = stubSfCommandUx($$.SANDBOX);
-    file = join(await mkdtemp(join(tmpdir(), 'tn-import-')), 'export.json');
-    await writeFile(file, JSON.stringify(bundle));
+    file = join(await mkdtemp(join(tmpdir(), 'tn-import-')), 'export.zip');
+    await writeFile(file, await zipOf('Sales_By_Category'));
     // The job is polled every 2 s; don't wait.
     const realSetTimeout = globalThis.setTimeout;
     $$.SANDBOX.stub(globalThis, 'setTimeout').callsFake((fn: () => void, ms?: number) =>
@@ -184,19 +172,25 @@ describe('tableau-next import', () => {
     }
   });
 
-  it('sends a zip file as it is', async () => {
-    file = join(await mkdtemp(join(tmpdir(), 'tn-import-')), 'export_20261008T221500Z.zip');
-    const zip = await buildServerZip([{ type: 'Visualization', apiName: 'Sales_By_Category' }], {
-      exportVersion: '68.07',
-    });
-    await writeFile(file, zip);
+  it('sends the zip as it is', async () => {
+    const zip = await readFile(file);
 
-    const result = await run();
+    await run();
 
-    expect(result.assets).to.deep.equal([
-      { type: 'Visualization', name: 'Sales_By_Category', action: 'created', id: '1AKnew' },
-    ]);
     expect((start.firstCall.args[0] as Buffer).equals(zip)).to.be.true;
+  });
+
+  it('refuses a JSON file', async () => {
+    file = join(await mkdtemp(join(tmpdir(), 'tn-import-')), 'export.json');
+    await writeFile(file, JSON.stringify({ formatVersion: 1 }));
+
+    try {
+      await run();
+      expect.fail('expected InvalidExportFileError');
+    } catch (e) {
+      expect((e as SfError).name).to.equal('InvalidExportFileError');
+    }
+    expect(start.called).to.be.false;
   });
 
   it('fails with what was and was not saved in the error data under --json', async () => {
@@ -226,14 +220,7 @@ describe('tableau-next import', () => {
   });
 
   it('exits 68 with the saved assets in the --json error when some were saved before the failure', async () => {
-    const two: Bundle = {
-      ...bundle,
-      assets: [
-        bundle.assets[0],
-        { ...bundle.assets[0], sourceId: '1AKsrc2', name: 'Sales_By_Region', definition: { name: 'Sales_By_Region' } },
-      ],
-    };
-    await writeFile(file, JSON.stringify(two));
+    await writeFile(file, await zipOf('Sales_By_Category', 'Sales_By_Region'));
     poll.resolves(
       job('Failed', [
         viz(),

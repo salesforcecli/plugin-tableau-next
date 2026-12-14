@@ -17,7 +17,6 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { SfError } from '@salesforce/core';
 import { Bundle, BundleAsset } from '../../src/shared/bundle.js';
-import { readExportZip } from '../../src/shared/exportZip.js';
 import { importBundle, ImportOptions } from '../../src/shared/importer.js';
 import { ImportApiError, ImportJob, ImportJobAsset } from '../../src/shared/metadataImport.js';
 import { TableauClient } from '../../src/shared/tableauClient.js';
@@ -72,7 +71,7 @@ describe('importBundle', () => {
   let options: ImportOptions;
   let clock: number;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     clock = 0;
     client = sinon.createStubInstance(TableauClient);
     Object.defineProperty(client, 'username', { value: 'me@tgt.example' });
@@ -80,6 +79,7 @@ describe('importBundle', () => {
     client.findWorkspace.resolves({ id: '1Dytgt', name: 'Tgt_WS' });
     client.startMetadataImport.resolves(job('Queued', []));
     options = {
+      zip: await buildServerZip([{ type: 'Visualization', apiName: 'Sales_By_Category' }]),
       destinationWorkspace: 'Tgt_WS',
       dryRun: false,
       overwrite: false,
@@ -119,24 +119,6 @@ describe('importBundle', () => {
         validateOnly: false,
       });
       expect(version).to.deep.equal({ major: 68, patch: 17 });
-    });
-
-    it('builds a zip from a JSON file, in the layout the export API writes', async () => {
-      client.getMetadataImport.resolves(job('Succeeded', [ok(model), ok(viz)]));
-
-      await importBundle(client, bundle([viz, model]), options);
-
-      const parsed = await readExportZip(client.startMetadataImport.firstCall.args[0]);
-      expect(parsed.manifest.exportVersion).to.equal('68.17');
-      // Import order: the model before the visualization that uses it.
-      expect(parsed.entries.map((e) => `${e.manifest.type} ${e.manifest.apiName}`)).to.deep.equal([
-        'SemanticModel Superstore_Sales',
-        'Visualization Sales_By_Category',
-      ]);
-      expect(parsed.entries[1].payload).to.deep.equal({ name: 'Sales_By_Category' });
-      expect(parsed.entries[1].metadata.dependencies).to.deep.equal([
-        { apiName: 'Superstore_Sales', type: 'SemanticModel' },
-      ]);
     });
 
     for (const [dryRun, overwrite, conflictMode] of [

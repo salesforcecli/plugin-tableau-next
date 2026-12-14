@@ -17,7 +17,6 @@ import { readFile } from 'node:fs/promises';
 import { SfCommand, Flags } from '@salesforce/sf-plugins-core';
 import { Messages } from '@salesforce/core';
 import { readBundle } from '../../shared/bundle.js';
-import { isZip } from '../../shared/exportZip.js';
 import { AssetResult, importBundle } from '../../shared/importer.js';
 import { TableauClient } from '../../shared/tableauClient.js';
 
@@ -56,7 +55,7 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
     const { flags } = await this.parse(TableauNextImport);
     this.log(); // blank line before the first message
     const bundle = await readBundle(flags.file);
-    // A zip goes to the server as it is; a JSON file of an earlier plugin version is zipped by the import.
+    // The zip goes to the server as it is.
     const bytes = await readFile(flags.file);
     const client = new TableauClient(flags['target-org'].getConnection(flags['api-version']));
 
@@ -66,7 +65,7 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
       dryRun: flags['dry-run'],
       apiVersion: flags['api-version'],
       overwrite: flags.overwrite,
-      ...(isZip(bytes) ? { zip: bytes } : {}),
+      zip: bytes,
       progress: (message) => {
         this.spinner.status = message;
       },

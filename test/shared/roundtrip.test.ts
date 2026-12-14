@@ -20,7 +20,6 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { SfError } from '@salesforce/core';
 import { readBundle } from '../../src/shared/bundle.js';
-import { readExportZip } from '../../src/shared/exportZip.js';
 import { exportAssets } from '../../src/shared/exporter.js';
 import { importBundle, ImportOptions } from '../../src/shared/importer.js';
 import { TableauClient } from '../../src/shared/tableauClient.js';
@@ -80,6 +79,7 @@ describe('round trip: a workspace with referenced assets', () => {
     target.findWorkspace.resolves({ id: '1Dytgt', name: 'Tgt_WS' });
     target.startMetadataImport.resolves({ jobId: 'JOB1', status: 'Queued', assets: [] });
     options = {
+      zip: Buffer.alloc(0),
       destinationWorkspace: 'Tgt_WS',
       dryRun: false,
       overwrite: false,
@@ -128,22 +128,9 @@ describe('round trip: a workspace with referenced assets', () => {
     ]);
   });
 
-  it('imports the same assets from the JSON form of the file', async () => {
-    const bundle = await readBundle(await exportToFile());
-    target.getMetadataImport.resolves({
-      jobId: 'JOB1',
-      status: 'Succeeded',
-      assets: [{ apiName: 'Dash', type: 'Dashboard', status: 'Succeeded', operation: 'Create', targetId: '0FKnew' }],
-    });
-
-    await importBundle(target, bundle, options);
-
-    const sent = await readExportZip(target.startMetadataImport.firstCall.args[0]);
-    expect(sent.entries.map((e) => `${e.manifest.type} ${e.manifest.apiName}`)).to.deep.equal(['Dashboard Dash']);
-  });
-
   it('shows a missing referenced asset as the server reports it', async () => {
-    const bundle = await readBundle(await exportToFile());
+    const file = await exportToFile();
+    const bundle = await readBundle(file);
     target.getMetadataImport.resolves({
       jobId: 'JOB1',
       status: 'Failed',
@@ -159,7 +146,7 @@ describe('round trip: a workspace with referenced assets', () => {
     });
 
     try {
-      await importBundle(target, bundle, options);
+      await importBundle(target, bundle, { ...options, zip: await readFile(file) });
       expect.fail('expected the import to fail');
     } catch (e) {
       expect((e as SfError).name).to.equal('MissingReferencedAssetsError');

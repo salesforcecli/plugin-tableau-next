@@ -172,6 +172,12 @@ describe('importBundle', () => {
       expect(e.message).to.include('68.18').and.include('68.17');
     });
 
+    it('refuses a workspace lookup without an id, and sends nothing', async () => {
+      client.findWorkspace.resolves({ name: 'Tgt_WS' });
+      expect((await failure(bundle([viz]))).name).to.equal('UnexpectedImportResponseError');
+      expect(client.startMetadataImport.called).to.equal(false);
+    });
+
     it('refuses a missing workspace, and sends nothing', async () => {
       client.findWorkspace.resolves(undefined);
       const e = await failure(bundle([viz]));
@@ -236,6 +242,30 @@ describe('importBundle', () => {
       const e = await failure(bundle([viz]));
       expect(e.name).to.equal('ImportTimeoutError');
       expect(e.message).to.include('JOB1').and.include('10 minutes');
+    });
+
+    it('ends the wait on a final status it does not know, and reports the job message', async () => {
+      client.getMetadataImport.resolves(job('Cancelled', [], { message: 'The job was cancelled.' }));
+      const e = await failure(bundle([viz]));
+      expect(e.name).to.equal('ImportFailedError');
+      expect(e.message).to.include('The job was cancelled');
+      expect(client.getMetadataImport.callCount).to.equal(1);
+    });
+
+    it('says the job may still be running when a poll fails, and names the job', async () => {
+      client.getMetadataImport.rejects(
+        new ImportApiError('UNEXPECTED_RESPONSE', 'The import API did not return a job.')
+      );
+      const e = await failure(bundle([viz]));
+      expect(e.name).to.equal('ImportPollFailedError');
+      expect(e.message).to.include('JOB1').and.include('may still be running');
+    });
+
+    it('shows the job id in the progress line', async () => {
+      client.getMetadataImport.resolves(job('Succeeded', [ok(viz)]));
+      const progress: string[] = [];
+      await importBundle(client, bundle([viz]), { ...options, progress: (m) => progress.push(m) });
+      expect(progress.at(-1)).to.include('JOB1 (Succeeded)');
     });
 
     it('tries again while the server runs another import, then starts', async () => {
@@ -313,7 +343,7 @@ describe('importBundle', () => {
       ]);
     });
 
-    it('adds the references the job reports', async () => {
+    it('adds the references the file lists, and none the file does not', async () => {
       client.getMetadataImport.resolves(
         job('Succeeded', [
           ok(viz),
@@ -333,11 +363,61 @@ describe('importBundle', () => {
           },
         ])
       );
-      const results = await importBundle(client, bundle([viz]), options);
+      const withRefs: Bundle = {
+        ...bundle([viz]),
+        workspace: {
+          name: 'Src_WS',
+          label: 'Src',
+          referenced: [
+            { type: 'SemanticModel', name: 'Shared_Model' },
+            { type: 'SemanticModel', name: 'Other_Model' },
+          ],
+        },
+      };
+      client.getMetadataImport.resolves(
+        job('Succeeded', [
+          ok(viz),
+          {
+            apiName: 'Shared_Model',
+            type: 'SemanticModel',
+            status: 'Succeeded',
+            operation: 'Reference',
+            targetId: '2SMx',
+          },
+          {
+            apiName: 'Other_Model',
+            type: 'SemanticModel',
+            status: 'Succeeded',
+            operation: 'AlreadyReferenced',
+            targetId: '2SMy',
+          },
+          // The model the visualization uses: the server reports it, but the file doesn't list it.
+          {
+            apiName: 'Used_Model',
+            type: 'SemanticModel',
+            status: 'Succeeded',
+            operation: 'Reference',
+            targetId: '2SMz',
+          },
+        ])
+      );
+      const results = await importBundle(client, withRefs, options);
       expect(results.slice(1)).to.deep.equal([
         { type: 'SemanticModel', name: 'Shared_Model', action: 'referenced', id: '2SMx' },
         { type: 'SemanticModel', name: 'Other_Model', action: 'already-referenced', id: '2SMy' },
       ]);
+    });
+
+    it('fails on an asset that is not Succeeded in a job that succeeded', async () => {
+      client.getMetadataImport.resolves(job('Succeeded', [ok(viz, { status: 'Skipped' })]));
+      const e = await failure(bundle([viz]));
+      expect(e.name).to.equal('UnexpectedImportResponseError');
+      expect(e.message).to.include('Skipped');
+    });
+
+    it('does not take a WouldCreate for a created asset in a real run', async () => {
+      client.getMetadataImport.resolves(job('Succeeded', [ok(viz, { status: 'WouldCreate' })]));
+      expect((await failure(bundle([viz]))).name).to.equal('UnexpectedImportResponseError');
     });
 
     it('fails on a job that has no result for an asset of the file', async () => {
@@ -481,6 +561,22 @@ describe('importBundle', () => {
           { type: 'Dashboard', name: 'Superstore_Dashboard', action: 'create', reason: 'not-attempted' },
         ],
       });
+    });
+
+    it('matches a type the server writes in another casing, so an asset is not both saved and not saved', async () => {
+      client.getMetadataImport.resolves(
+        job('Failed', [
+          ok(model, { type: 'SEMANTIC_MODEL' }),
+          { apiName: viz.name, type: viz.type, status: 'Failed', errorCode: 'ImportFailed' },
+        ])
+      );
+      const e = await failure(bundle([model, viz]));
+      expect((e.data as { saved: unknown[] }).saved).to.deep.equal([
+        { type: 'SemanticModel', name: 'Superstore_Sales', action: 'created', id: 'id_Superstore_Sales' },
+      ]);
+      expect((e.data as { notSaved: Array<{ name: string }> }).notSaved.map((a) => a.name)).to.deep.equal([
+        'Sales_By_Category',
+      ]);
     });
 
     it('warns that the target mixes versions when an update was saved', async () => {

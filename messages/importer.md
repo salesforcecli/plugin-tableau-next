@@ -117,7 +117,7 @@ Sending the file to the target org
 
 # progress.job
 
-Import job %s: %s of %s asset(s) done
+Import job %s (%s): %s of %s asset(s) done
 
 # error.TargetReleaseTooOld
 
@@ -157,6 +157,14 @@ The target org is still running another import for you. Waited %s seconds for it
 Import job %s did not finish within %s minutes. It may still be running in the target org.
 
 # error.ImportTimeout.actions
+
+- Check the assets in the destination workspace before running the import again.
+
+# error.ImportPollFailed
+
+Lost track of import job %s: %s. It may still be running in the target org.
+
+# error.ImportPollFailed.actions
 
 - Check the assets in the destination workspace before running the import again.
 

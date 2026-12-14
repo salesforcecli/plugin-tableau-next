@@ -80,8 +80,11 @@ export function norm(value: string | null | undefined): string {
   return (value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+const IN_PROGRESS = ['queued', 'running', 'pending', 'inprogress'];
+
+/** Done unless the job is known to be in progress, so a final status the plugin doesn't know (Cancelled) ends the wait. */
 export function isJobDone(job: ImportJob): boolean {
-  return ['succeeded', 'failed'].includes(norm(job.status));
+  return !IN_PROGRESS.includes(norm(job.status));
 }
 
 /** A rejected import call: the server's error code and message (HTML-decoded). */

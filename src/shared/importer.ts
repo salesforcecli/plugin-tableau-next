@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import { Messages, SfError } from '@salesforce/core';
-import { AssetType, Bundle, BundleAsset, importOrder } from './bundle.js';
+import { AssetRef, AssetType, Bundle, BundleAsset, importOrder } from './bundle.js';
 import { DebugLog, debugLog } from './debug.js';
 import { createNamedError } from './errors.js';
 import { decodeHtmlEntities } from './convert.js';
@@ -126,10 +126,14 @@ export async function importBundle(
   if (!workspace) {
     throw messages.createError('error.WorkspaceNotFound', [options.destinationWorkspace]);
   }
+  if (typeof workspace.id !== 'string' || workspace.id === '') {
+    // Without the id the server would be given a name, and it creates a workspace it doesn't find.
+    throw messages.createError('error.UnexpectedImportResponse', ['the workspace lookup has no id']);
+  }
 
   const request = {
     // The id, not the name: the server creates a workspace it doesn't find, and this import must not.
-    targetWorkspaceIdOrApiName: typeof workspace.id === 'string' ? workspace.id : options.destinationWorkspace,
+    targetWorkspaceIdOrApiName: workspace.id,
     conflictMode: options.overwrite ? ('Upsert' as const) : ('CreateOnly' as const),
     validateOnly: options.dryRun,
   };
@@ -138,7 +142,7 @@ export async function importBundle(
   debug(`Import job ${started.jobId} started (${started.status})`);
   const job = await waitForJob(client, started, target, options, timing, debug);
   debug(`Import job ${job.jobId} ended: ${job.status}`);
-  return jobResults(job, assets, options);
+  return jobResults(job, assets, options, bundle.workspace?.referenced ?? []);
 }
 
 /** The server's limits, so a file over one fails here with the number rather than as a 400 from the server. */
@@ -270,11 +274,14 @@ async function waitForJob(
       // eslint-disable-next-line no-await-in-loop
       job = await client.getMetadataImport(started.jobId, version);
     } catch (e) {
-      throw importError(e, client.username);
+      // The job was started, so this isn't "could not start": say that it may still be running.
+      throw e instanceof ImportApiError
+        ? messages.createError('error.ImportPollFailed', [job.jobId, e.message], [], e)
+        : e;
     }
     const done = (job.assets ?? []).filter((a) => ['succeeded', 'failed', 'skipped'].includes(norm(a.status))).length;
     debug(`Import job ${job.jobId}: ${job.status}, ${done} of ${(job.assets ?? []).length} asset(s) done`);
-    options.progress?.(messages.getMessage('progress.job', [job.status, done, (job.assets ?? []).length]));
+    options.progress?.(messages.getMessage('progress.job', [job.jobId, job.status, done, (job.assets ?? []).length]));
   }
   return job;
 }
@@ -288,7 +295,12 @@ const isUpdate = (a: ImportJobAsset): boolean => norm(a.operation) === 'update';
  * The job as the plugin's result, in the file's order. A job that failed becomes an error (see jobError). The
  * assets a workspace only references come back as extra entries of the job (reference results).
  */
-function jobResults(job: ImportJob, assets: BundleAsset[], options: ImportOptions): AssetResult[] {
+function jobResults(
+  job: ImportJob,
+  assets: BundleAsset[],
+  options: ImportOptions,
+  referenced: AssetRef[]
+): AssetResult[] {
   const results = job.assets ?? [];
   if (norm(job.status) !== 'succeeded' || results.some((a) => norm(a.status) === 'failed')) {
     throw jobError(job, assets, options);
@@ -300,7 +312,15 @@ function jobResults(job: ImportJob, assets: BundleAsset[], options: ImportOption
         `the job has no result for ${asset.type} ${asset.name}`,
       ]);
     }
-    const update = isUpdate(r) || norm(r.status) === 'wouldupdate';
+    const status = norm(r.status);
+    // A dry run answers WouldCreate or WouldUpdate; an Upsert dry run may still say Succeeded (server gap).
+    const expected = options.dryRun ? ['wouldcreate', 'wouldupdate', 'succeeded'] : ['succeeded'];
+    if (!expected.includes(status)) {
+      throw messages.createError('error.UnexpectedImportResponse', [
+        `${asset.type} ${asset.name} has the status "${r.status}" in a job that succeeded`,
+      ]);
+    }
+    const update = isUpdate(r) || status === 'wouldupdate';
     if (options.dryRun) {
       return { type: asset.type, name: asset.name, action: update ? 'would-update' : 'would-create' };
     }
@@ -312,24 +332,22 @@ function jobResults(job: ImportJob, assets: BundleAsset[], options: ImportOption
     };
   });
   // Reference results (assets the workspace only references); not part of the file's own assets.
+  // Only the references the file lists: the server may report others (the model a visualization uses).
   for (const r of results.filter((j) => !assets.some((a) => sameAsset(j, a)))) {
     const kind = `${norm(r.operation)} ${norm(r.status)}`;
-    if (!kind.includes('referenc') || !isAssetType(r.type)) {
+    const ref = referenced.find((x) => sameAsset(r, x));
+    if (!kind.includes('referenc') || !ref) {
       continue;
     }
     const already = kind.includes('already');
     out.push({
-      type: r.type,
-      name: r.apiName,
+      type: ref.type,
+      name: ref.name,
       action: already ? 'already-referenced' : options.dryRun ? 'would-reference' : 'referenced',
       ...(r.targetId ? { id: r.targetId } : {}),
     });
   }
   return out;
-}
-
-function isAssetType(type: string): type is AssetType {
-  return type === 'Dashboard' || type === 'Visualization' || type === 'SemanticModel';
 }
 
 /** An asset the import didn't save, and why: its save failed, or it comes after the one that did. */
@@ -421,16 +439,19 @@ function jobError(job: ImportJob, assets: BundleAsset[], options: ImportOptions)
   const failed = results.filter((a) => norm(a.status) === 'failed');
   const saved: AssetResult[] = options.dryRun
     ? []
-    : results
-        .filter((a) => norm(a.status) === 'succeeded' && assets.some((x) => sameAsset(a, x)))
-        .map(
-          (a): AssetResult => ({
-            type: a.type as AssetType,
-            name: a.apiName,
-            action: isUpdate(a) ? 'updated' : 'created',
-            ...(a.targetId ? { id: a.targetId } : {}),
-          })
-        );
+    : assets.flatMap((asset): AssetResult[] => {
+        const a = results.find((j) => sameAsset(j, asset));
+        return a && norm(a.status) === 'succeeded'
+          ? [
+              {
+                type: asset.type,
+                name: asset.name,
+                action: isUpdate(a) ? 'updated' : 'created',
+                ...(a.targetId ? { id: a.targetId } : {}),
+              },
+            ]
+          : [];
+      });
   const notSaved: UnsavedAsset[] = assets
     .filter((asset) => !saved.some((s) => s.type === asset.type && s.name.toLowerCase() === asset.name.toLowerCase()))
     .map((asset) => {

@@ -24,6 +24,7 @@ import { stubSfCommandUx } from '@salesforce/sf-plugins-core';
 import TableauNextImport, { TableauNextImportResult } from '../../../src/commands/tableau-next/import.js';
 import { Bundle } from '../../../src/shared/bundle.js';
 import { TableauClient } from '../../../src/shared/tableauClient.js';
+import { ImportJob, ImportJobAsset } from '../../../src/shared/metadataImport.js';
 import { buildServerZip } from '../../shared/zipFixture.js';
 
 const bundle: Bundle = {
@@ -43,22 +44,43 @@ const bundle: Bundle = {
   ],
 };
 
+const viz = (extra: Partial<ImportJobAsset> = {}): ImportJobAsset => ({
+  apiName: 'Sales_By_Category',
+  type: 'Visualization',
+  status: 'Succeeded',
+  operation: 'Create',
+  targetId: '1AKnew',
+  ...extra,
+});
+const job = (status: string, assets: ImportJobAsset[], message?: string): ImportJob => ({
+  jobId: 'JOB1',
+  status,
+  assets,
+  ...(message ? { message } : {}),
+});
+
 describe('tableau-next import', () => {
   const $$ = new TestContext();
   const testOrg = new MockTestOrgData();
   let file: string;
   let ux: ReturnType<typeof stubSfCommandUx>;
-  let createAsset: sinon.SinonStub;
+  let start: sinon.SinonStub;
+  let poll: sinon.SinonStub;
 
   beforeEach(async () => {
     await $$.stubAuths(testOrg);
     ux = stubSfCommandUx($$.SANDBOX);
     file = join(await mkdtemp(join(tmpdir(), 'tn-import-')), 'export.json');
     await writeFile(file, JSON.stringify(bundle));
-    $$.SANDBOX.stub(TableauClient.prototype, 'getAnalyticsVersion').resolves({ major: 68, patch: 7 });
+    // The job is polled every 2 s; don't wait.
+    const realSetTimeout = globalThis.setTimeout;
+    $$.SANDBOX.stub(globalThis, 'setTimeout').callsFake((fn: () => void, ms?: number) =>
+      realSetTimeout(fn, ms && ms >= 1000 ? 0 : ms)
+    );
+    $$.SANDBOX.stub(TableauClient.prototype, 'getAnalyticsVersion').resolves({ major: 68, patch: 17 });
     $$.SANDBOX.stub(TableauClient.prototype, 'findWorkspace').resolves({ id: '1Dytgt', name: 'Sales' });
-    $$.SANDBOX.stub(TableauClient.prototype, 'getWorkspaceAssets').resolves(new Map([['1AKold', 'Created']]));
-    createAsset = $$.SANDBOX.stub(TableauClient.prototype, 'createAsset').resolves({ id: '1AKnew' });
+    start = $$.SANDBOX.stub(TableauClient.prototype, 'startMetadataImport').resolves(job('Queued', []));
+    poll = $$.SANDBOX.stub(TableauClient.prototype, 'getMetadataImport').resolves(job('Succeeded', [viz()]));
   });
 
   afterEach(() => {
@@ -79,9 +101,7 @@ describe('tableau-next import', () => {
     return result;
   };
 
-  it('creates a new asset and returns what it did', async () => {
-    $$.SANDBOX.stub(TableauClient.prototype, 'findAsset').resolves(undefined);
-
+  it('imports through the API and returns what it did', async () => {
     const result = await run();
 
     expect(result).to.deep.equal({
@@ -89,47 +109,11 @@ describe('tableau-next import', () => {
       assets: [{ type: 'Visualization', name: 'Sales_By_Category', action: 'created', id: '1AKnew' }],
     });
     expect(ux.table.calledOnce).to.be.true;
-  });
-
-  it('adds what the file says the workspace references, and returns those rows too', async () => {
-    await writeFile(
-      file,
-      JSON.stringify({
-        ...bundle,
-        workspace: { name: 'Src_WS', label: 'Src', referenced: [{ type: 'Dashboard', name: 'Blank_Dashboard' }] },
-      })
-    );
-    $$.SANDBOX.stub(TableauClient.prototype, 'findAsset').callsFake(async (type, name) =>
-      name === 'Blank_Dashboard' ? { id: '0FKblank' } : undefined
-    );
-    const add = $$.SANDBOX.stub(TableauClient.prototype, 'addReferencedAsset').resolves(true);
-
-    const result = await run();
-
-    expect(result.assets).to.deep.equal([
-      { type: 'Visualization', name: 'Sales_By_Category', action: 'created', id: '1AKnew' },
-      { type: 'Dashboard', name: 'Blank_Dashboard', action: 'referenced', id: '0FKblank' },
-    ]);
-    expect(add.calledOnceWithExactly('1Dytgt', 'Dashboard', '0FKblank')).to.be.true;
-  });
-
-  it('reports would-reference on --dry-run and adds nothing', async () => {
-    await writeFile(
-      file,
-      JSON.stringify({
-        ...bundle,
-        workspace: { name: 'Src_WS', label: 'Src', referenced: [{ type: 'Dashboard', name: 'Blank_Dashboard' }] },
-      })
-    );
-    $$.SANDBOX.stub(TableauClient.prototype, 'findAsset').callsFake(async (type, name) =>
-      name === 'Blank_Dashboard' ? { id: '0FKblank' } : undefined
-    );
-    const add = $$.SANDBOX.stub(TableauClient.prototype, 'addReferencedAsset').resolves(true);
-
-    const result = await run('--dry-run');
-
-    expect(result.assets.map((a) => a.action)).to.deep.equal(['would-create', 'would-reference']);
-    expect(add.called || createAsset.called).to.be.false;
+    expect(start.firstCall.args[1]).to.deep.equal({
+      targetWorkspaceIdOrApiName: '1Dytgt',
+      conflictMode: 'CreateOnly',
+      validateOnly: false,
+    });
   });
 
   it('rejects the old --target-workspace name', async () => {
@@ -139,182 +123,94 @@ describe('tableau-next import', () => {
     } catch (e) {
       expect((e as Error).message).to.include('--target-workspace');
     }
-    expect(createAsset.called).to.be.false;
+    expect(start.called).to.be.false;
   });
 
-  it('writes nothing on --dry-run and says so', async () => {
-    $$.SANDBOX.stub(TableauClient.prototype, 'findAsset').resolves(undefined);
+  it('rejects the removed --no-prompt', async () => {
+    try {
+      await run('--no-prompt');
+      expect.fail('expected a flag error');
+    } catch (e) {
+      expect((e as Error).message).to.include('--no-prompt');
+    }
+    expect(start.called).to.be.false;
+  });
+
+  it('validates only on --dry-run and says nothing was written', async () => {
+    poll.resolves(job('Succeeded', [viz({ status: 'WouldCreate', operation: null, targetId: null })]));
 
     const result = await run('--dry-run');
 
     expect(result.dryRun).to.be.true;
     expect(result.assets[0].action).to.equal('would-create');
-    expect(createAsset.called).to.be.false;
+    expect(start.firstCall.args[1]).to.include({ validateOnly: true });
     expect(ux.log.args.flat()).to.include(
       'Dry run: nothing was written. Run the same command without --dry-run to import.'
     );
   });
 
-  describe('with an asset that already exists', () => {
-    let updateAsset: sinon.SinonStub;
-    let confirm: sinon.SinonStub;
+  it('sends Upsert with --overwrite and reports an update', async () => {
+    poll.resolves(job('Succeeded', [viz({ operation: 'Update', targetId: '1AKold' })]));
 
-    beforeEach(() => {
-      $$.SANDBOX.stub(TableauClient.prototype, 'findAsset').resolves({ id: '1AKold' });
-      updateAsset = $$.SANDBOX.stub(TableauClient.prototype, 'updateAsset').resolves({ id: '1AKold' });
-      confirm = $$.SANDBOX.stub(TableauNextImport.prototype, 'confirm').resolves(true);
-    });
+    const result = await run('--overwrite');
 
-    it('fails without --overwrite, listing the asset, and writes nothing', async () => {
-      try {
-        await run('--json');
-        expect.fail('expected AssetsExistError');
-      } catch (e) {
-        expect((e as SfError).name).to.equal('AssetsExistError');
-        expect((e as SfError).message).to.equal(
-          'These already exist in workspace "Sales" in the target org, so nothing was written:\n  - Visualization Sales_By_Category'
-        );
-        expect((e as SfError).actions?.[0]).to.include('--overwrite');
-      }
-      expect(updateAsset.called || createAsset.called).to.be.false;
-      expect(confirm.called).to.be.false;
-    });
+    expect(result.assets[0]).to.include({ action: 'updated', id: '1AKold' });
+    expect(start.firstCall.args[1]).to.include({ conflictMode: 'Upsert' });
+  });
 
-    it('does not ask even with a terminal', async () => {
-      const originalIsTTY = process.stdin.isTTY;
-      process.stdin.isTTY = true;
-      try {
-        await run();
-        expect.fail('expected AssetsExistError');
-      } catch (e) {
-        expect((e as SfError).name).to.equal('AssetsExistError');
-      } finally {
-        process.stdin.isTTY = originalIsTTY;
-      }
-      expect(confirm.called).to.be.false;
-      expect(updateAsset.called).to.be.false;
-    });
+  it('reports would-update on --dry-run --overwrite', async () => {
+    poll.resolves(job('Succeeded', [viz({ status: 'WouldUpdate', operation: null, targetId: null })]));
 
-    it('updates it with --overwrite, without asking', async () => {
-      const result = await run('--overwrite');
+    const result = await run('--dry-run', '--overwrite');
 
-      expect(result.assets[0]).to.include({ action: 'updated', id: '1AKold' });
-      expect(updateAsset.calledOnce).to.be.true;
-      expect(confirm.called).to.be.false;
-    });
-
-    it('rejects the removed --no-prompt', async () => {
-      try {
-        await run('--no-prompt');
-        expect.fail('expected a flag error');
-      } catch (e) {
-        expect((e as Error).message).to.include('--no-prompt');
-      }
-      expect(updateAsset.called || createAsset.called).to.be.false;
-    });
-
-    it('fails a --dry-run without --overwrite the same way', async () => {
-      try {
-        await run('--dry-run');
-        expect.fail('expected AssetsExistError');
-      } catch (e) {
-        expect((e as SfError).name).to.equal('AssetsExistError');
-      }
-      expect(updateAsset.called || createAsset.called).to.be.false;
-    });
-
-    it('reports would-update on --dry-run --overwrite with an empty id, writing nothing', async () => {
-      const result = await run('--dry-run', '--overwrite');
-
-      expect(result).to.deep.equal({
-        dryRun: true,
-        assets: [{ type: 'Visualization', name: 'Sales_By_Category', action: 'would-update' }],
-      });
-      expect(ux.table.firstCall.args[0].data[0]).to.include({ Action: 'would-update', Id: '' });
-      expect(updateAsset.called || createAsset.called).to.be.false;
-      expect(confirm.called).to.be.false;
+    expect(result).to.deep.equal({
+      dryRun: true,
+      assets: [{ type: 'Visualization', name: 'Sales_By_Category', action: 'would-update' }],
     });
   });
 
-  describe('with a semantic model that already exists', () => {
-    beforeEach(async () => {
-      const withModel: Bundle = {
-        ...bundle,
-        assets: [
-          {
-            type: 'SemanticModel',
-            sourceId: '2SMsrc',
-            name: 'Superstore_Sales',
-            label: 'Superstore Sales',
-            dependencies: [],
-            definition: { apiName: 'Superstore_Sales' },
-          },
-        ],
-      };
-      await writeFile(file, JSON.stringify(withModel));
-      $$.SANDBOX.stub(TableauClient.prototype, 'findSemanticModel').resolves({
-        id: '2SMold',
-        name: 'Superstore_Sales',
-        workspaceId: '1Dytgt',
-      });
-      $$.SANDBOX.stub(TableauClient.prototype, 'updateSemanticModel').resolves({ id: '2SMold' });
-    });
-
-    it('warns that it was replaced in full, in --json warnings too', async () => {
-      const result = await run('--overwrite', '--json');
-
-      expect(result.assets).to.deep.equal([
-        { type: 'SemanticModel', name: 'Superstore_Sales', action: 'updated', id: '2SMold' },
-      ]);
-      expect(ux.warn.args.flat()).to.include(
-        "These semantic models were replaced in full; definitions in the target org that aren't in the file were removed: Superstore_Sales"
-      );
-    });
-
-    it('warns that it would be replaced on --dry-run --overwrite', async () => {
-      await run('--overwrite', '--dry-run');
-
-      const warnings = ux.warn.args.flat() as string[];
-      expect(warnings.some((w) => w.startsWith('These semantic models would be replaced in full'))).to.be.true;
-    });
-  });
-
-  it('does not warn about semantic models when none was replaced', async () => {
-    $$.SANDBOX.stub(TableauClient.prototype, 'findAsset').resolves(undefined);
-
-    await run();
-
-    const warnings = ux.warn.args.flat() as string[];
-    expect(warnings.some((w) => w.includes('semantic models'))).to.be.false;
-  });
-
-  it('imports the zip export writes', async () => {
-    $$.SANDBOX.stub(TableauClient.prototype, 'findAsset').resolves(undefined);
-    file = join(await mkdtemp(join(tmpdir(), 'tn-import-')), 'export_20261008T221500Z.zip');
-    await writeFile(
-      file,
-      await buildServerZip([
-        {
-          type: 'Visualization',
-          apiName: 'Sales_By_Category',
-          payload: { name: 'Sales_By_Category', id: '1AKsrc', workspace: { id: '1Dysrc', name: 'Src_WS' } },
-        },
-      ])
+  it('fails with AssetsExistError, listing the asset, when it exists and --overwrite is missing', async () => {
+    poll.resolves(
+      job('Failed', [viz({ status: 'Failed', operation: null, targetId: null, errorCode: 'AssetExists' })])
     );
+
+    try {
+      await run('--json');
+      expect.fail('expected AssetsExistError');
+    } catch (e) {
+      expect((e as SfError).name).to.equal('AssetsExistError');
+      expect((e as SfError).message).to.include('Visualization Sales_By_Category');
+      expect((e as SfError).actions?.[0]).to.include('--overwrite');
+    }
+  });
+
+  it('sends a zip file as it is', async () => {
+    file = join(await mkdtemp(join(tmpdir(), 'tn-import-')), 'export_20261008T221500Z.zip');
+    const zip = await buildServerZip([{ type: 'Visualization', apiName: 'Sales_By_Category' }], {
+      exportVersion: '68.07',
+    });
+    await writeFile(file, zip);
 
     const result = await run();
 
     expect(result.assets).to.deep.equal([
       { type: 'Visualization', name: 'Sales_By_Category', action: 'created', id: '1AKnew' },
     ]);
-    const body = createAsset.firstCall.args[1] as Record<string, unknown>;
-    expect(body).to.not.have.property('id');
-    expect(body.workspace).to.deep.equal({ id: '1Dytgt', name: 'Sales' });
+    expect((start.firstCall.args[0] as Buffer).equals(zip)).to.be.true;
   });
 
   it('fails with what was and was not saved in the error data under --json', async () => {
-    $$.SANDBOX.stub(TableauClient.prototype, 'findAsset').resolves(undefined);
-    createAsset.rejects(new Error('Something broke.'));
+    poll.resolves(
+      job('Failed', [
+        viz({
+          status: 'Failed',
+          operation: null,
+          targetId: null,
+          errorCode: 'ImportFailed',
+          message: 'Something broke.',
+        }),
+      ])
+    );
 
     try {
       await run('--json');
@@ -330,16 +226,26 @@ describe('tableau-next import', () => {
   });
 
   it('exits 68 with the saved assets in the --json error when some were saved before the failure', async () => {
-    const withViz2: Bundle = {
+    const two: Bundle = {
       ...bundle,
       assets: [
         bundle.assets[0],
         { ...bundle.assets[0], sourceId: '1AKsrc2', name: 'Sales_By_Region', definition: { name: 'Sales_By_Region' } },
       ],
     };
-    await writeFile(file, JSON.stringify(withViz2));
-    $$.SANDBOX.stub(TableauClient.prototype, 'findAsset').resolves(undefined);
-    createAsset.onSecondCall().rejects(new Error('Something broke.'));
+    await writeFile(file, JSON.stringify(two));
+    poll.resolves(
+      job('Failed', [
+        viz(),
+        viz({
+          apiName: 'Sales_By_Region',
+          status: 'Failed',
+          operation: null,
+          targetId: null,
+          errorCode: 'ImportFailed',
+        }),
+      ])
+    );
     try {
       await run('--json');
       expect.fail('expected ImportFailedError');

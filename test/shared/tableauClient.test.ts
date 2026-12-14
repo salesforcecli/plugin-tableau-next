@@ -21,6 +21,7 @@ import sinon from 'sinon';
 import { AuthInfo, Connection } from '@salesforce/core';
 import { readExportZip } from '../../src/shared/exportZip.js';
 import { ExportApiError } from '../../src/shared/metadataExport.js';
+import { ImportApiError } from '../../src/shared/metadataImport.js';
 import { assertString, describeError, errorCodeOf, isNotFound, TableauClient } from '../../src/shared/tableauClient.js';
 import { buildServerZip } from './zipFixture.js';
 
@@ -220,7 +221,6 @@ const semanticNotFound = (): Error =>
     data: { output: { errorName: 'SEMANTIC_ENTITY_NOT_EXIST', errorCategory: 'ENTITY_NOT_FOUND' } },
   });
 const denied = (): Error => Object.assign(new Error('nope'), { errorCode: 'INSUFFICIENT_ACCESS', statusCode: 403 });
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 describe('TableauClient requests', () => {
   let request: sinon.SinonStub;
@@ -305,53 +305,6 @@ describe('TableauClient requests', () => {
 
       expect(request.firstCall.args[0]).to.equal('/services/data/v62.0/tableau/visualizations/Viz');
     });
-
-    it('findAsset returns the asset', async () => {
-      request.resolves({ id: '1AK' });
-      expect(await client.findAsset('Visualization', 'Viz')).to.deep.equal({ id: '1AK' });
-    });
-
-    it('findAsset returns undefined for not found, and rethrows anything else', async () => {
-      request.onFirstCall().rejects(notFound());
-      expect(await client.findAsset('Visualization', 'Viz')).to.equal(undefined);
-
-      const err = denied();
-      request.onSecondCall().rejects(err);
-      try {
-        await client.findAsset('Visualization', 'Viz');
-        expect.fail('expected the error');
-      } catch (e) {
-        expect(e).to.equal(err);
-      }
-    });
-
-    it('createAsset POSTs the JSON body to the plural path with minorVersion', async () => {
-      request.resolves({ id: 'NEW' });
-      const body = { name: 'Viz' };
-
-      expect(await client.createAsset('Visualization', body, { major: 68, patch: 3 })).to.deep.equal({ id: 'NEW' });
-      expect(request.firstCall.args).to.have.length(1);
-      expect(request.firstCall.args[0]).to.deep.equal({
-        method: 'POST',
-        url: '/services/data/v68.0/tableau/visualizations?minorVersion=3',
-        body: JSON.stringify(body),
-        headers: JSON_HEADERS,
-      });
-    });
-
-    it('updateAsset PATCHes the asset by encoded API name at the pinned version', async () => {
-      request.resolves({ id: 'UPD' });
-      const body = { name: 'A B' };
-
-      await client.updateAsset('Dashboard', 'A B', body, { major: 68, patch: 5 });
-
-      expect(request.firstCall.args[0]).to.deep.equal({
-        method: 'PATCH',
-        url: '/services/data/v68.0/tableau/dashboards/A%20B?minorVersion=5',
-        body: JSON.stringify(body),
-        headers: JSON_HEADERS,
-      });
-    });
   });
 
   describe('workspaces', () => {
@@ -374,190 +327,93 @@ describe('TableauClient requests', () => {
         expect((e as { errorCode: string }).errorCode).to.equal('INSUFFICIENT_ACCESS');
       }
     });
-
-    it('getWorkspaceAssets returns every asset with its usage type', async () => {
-      request.resolves({
-        workspaceAssets: [
-          { assetId: '1AK1', assetUsageType: 'Created' },
-          { assetId: '1AK2', assetUsageType: 'Referenced' },
-          { assetUsageType: 'Created' },
-        ],
-      });
-
-      const assets = await client.getWorkspaceAssets('My WS');
-
-      expect([...assets]).to.deep.equal([
-        ['1AK1', 'Created'],
-        ['1AK2', 'Referenced'],
-      ]);
-      expect(request.callCount).to.equal(1);
-    });
-
-    it('addReferencedAsset posts the asset as Referenced, without a minorVersion', async () => {
-      request.resolves({});
-
-      await client.addReferencedAsset('My WS', 'Dashboard', '0FKabc');
-      await client.addReferencedAsset('My WS', 'Visualization', '1AKabc');
-      await client.addReferencedAsset('My WS', 'SemanticModel', '2SMabc');
-
-      expect(request.firstCall.args[0]).to.deep.equal({
-        method: 'POST',
-        url: '/services/data/v62.0/tableau/workspaces/My%20WS/assets',
-        body: JSON.stringify({ assetId: '0FKabc', assetType: 'AnalyticsDashboard', assetUsageType: 'Referenced' }),
-        headers: { 'Content-Type': 'application/json' },
-      });
-      expect(JSON.parse(request.secondCall.args[0].body as string).assetType).to.equal('AnalyticsVisualization');
-      expect(JSON.parse(request.thirdCall.args[0].body as string).assetType).to.equal('SemanticModel');
-    });
   });
 
-  describe('semantic models', () => {
-    it('findSemanticModel encodes the name and treats both not-found variants as undefined', async () => {
-      request.onFirstCall().resolves({ id: '2SM' });
-      expect(await client.findSemanticModel('Sales SDM')).to.deep.equal({ id: '2SM' });
-      expect(request.firstCall.args[0]).to.equal('/services/data/v62.0/ssot/semantic/models/Sales%20SDM');
+  describe('metadata import', () => {
+    const zip = Buffer.concat([
+      Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+      Buffer.from(Array.from({ length: 256 }, (_, i) => i)),
+    ]);
+    const version = { major: 68, patch: 17 };
 
-      request.onSecondCall().rejects(semanticNotFound());
-      expect(await client.findSemanticModel('x')).to.equal(undefined);
-      request.onThirdCall().rejects(notFound());
-      expect(await client.findSemanticModel('x')).to.equal(undefined);
+    it('posts the zip and the options as multipart form data at the target REST version', async () => {
+      request.resolves({ jobId: 'J1', status: 'Queued' });
+
+      const job = await client.startMetadataImport(
+        zip,
+        { targetWorkspaceIdOrApiName: '1Dy000000000001', conflictMode: 'Upsert', validateOnly: true },
+        version
+      );
+
+      expect(job).to.deep.equal({ jobId: 'J1', status: 'Queued' });
+      const req = request.firstCall.args[0] as {
+        method: string;
+        url: string;
+        body: Buffer;
+        headers: Record<string, string>;
+      };
+      expect(req.method).to.equal('POST');
+      expect(req.url).to.equal('/services/data/v68.0/app-assets/action/metadata-import');
+      const boundary = /boundary=(.+)$/.exec(req.headers['Content-Type'])![1];
+      expect(req.headers['Content-Type']).to.match(/^multipart\/form-data; boundary=/);
+      expect(Buffer.isBuffer(req.body)).to.equal(true);
+      const text = req.body.toString('latin1');
+      expect(text).to.include('name="zipFile"; filename="import.zip"');
+      expect(text).to.include('Content-Type: application/zip');
+      expect(text).to.include('name="targetWorkspaceIdOrApiName"\r\n\r\n1Dy000000000001\r\n');
+      expect(text).to.include('name="conflictMode"\r\n\r\nUpsert\r\n');
+      expect(text).to.include('name="validateOnly"\r\n\r\ntrue\r\n');
+      expect(text.endsWith(`--${boundary}--\r\n`)).to.equal(true);
+      // The zip's bytes are in the body unchanged.
+      expect(req.body.includes(zip)).to.equal(true);
     });
 
-    it('findSemanticModel rethrows other errors', async () => {
-      request.rejects(denied());
+    it('rejects with an ImportApiError that carries the server code, and flags a busy server', async () => {
+      request.rejects(Object.assign(new Error('An import is already running.'), { errorCode: 'LIMIT_EXCEEDED' }));
       try {
-        await client.findSemanticModel('x');
+        await client.startMetadataImport(
+          zip,
+          { targetWorkspaceIdOrApiName: 'W', conflictMode: 'CreateOnly', validateOnly: false },
+          version
+        );
         expect.fail('expected the error');
       } catch (e) {
-        expect((e as { statusCode: number }).statusCode).to.equal(403);
+        expect(e).to.be.instanceOf(ImportApiError);
+        expect((e as ImportApiError).errorCode).to.equal('LIMIT_EXCEEDED');
+        expect((e as ImportApiError).isBusy).to.equal(true);
       }
     });
 
-    it('createSemanticModel POSTs with the unmapped/external flags, pinned when a version is given', async () => {
-      request.resolves({ id: '2SMnew' });
-      const body = { apiName: 'M' };
-
-      await client.createSemanticModel(body, { major: 68, patch: 1 });
-      await client.createSemanticModel(body);
-
-      expect(request.firstCall.args[0]).to.deep.equal({
-        method: 'POST',
-        url: '/services/data/v68.0/ssot/semantic/models?allowUnmapped=true&allowExternalDefinitions=true',
-        body: JSON.stringify(body),
-        headers: JSON_HEADERS,
-      });
-      expect(request.secondCall.args[0].url).to.equal(
-        '/services/data/v62.0/ssot/semantic/models?allowUnmapped=true&allowExternalDefinitions=true'
-      );
-    });
-
-    it('writes a semantic model with allowUnmapped=false when the body says false, and true otherwise', async () => {
-      request.resolves({ id: '2SM' });
-
-      await client.createSemanticModel({ apiName: 'M', allowUnmapped: false });
-      await client.updateSemanticModel('M', { apiName: 'M', allowUnmapped: false });
-      await client.createSemanticModel({ apiName: 'M', allowUnmapped: true });
-      await client.updateSemanticModel('M', { apiName: 'M' });
-
-      const urls = request.args.map((a) => a[0].url as string);
-      expect(urls[0]).to.equal(
-        '/services/data/v62.0/ssot/semantic/models?allowUnmapped=false&allowExternalDefinitions=true'
-      );
-      expect(urls[1]).to.equal(
-        '/services/data/v62.0/ssot/semantic/models/M?allowUnmapped=false&allowExternalDefinitions=true'
-      );
-      expect(urls[2]).to.contain('allowUnmapped=true&');
-      expect(urls[3]).to.contain('allowUnmapped=true&');
-    });
-
-    it('updateSemanticModel PUTs the full body to the encoded model with the flags', async () => {
-      request.resolves({ id: '2SMupd' });
-      const body = { apiName: 'M 1' };
-
-      await client.updateSemanticModel('M 1', body, { major: 68, patch: 1 });
-      await client.updateSemanticModel('M 1', body);
-
-      expect(request.firstCall.args[0]).to.deep.equal({
-        method: 'PUT',
-        url: '/services/data/v68.0/ssot/semantic/models/M%201?allowUnmapped=true&allowExternalDefinitions=true',
-        body: JSON.stringify(body),
-        headers: JSON_HEADERS,
-      });
-      expect(request.secondCall.args[0].url).to.equal(
-        '/services/data/v62.0/ssot/semantic/models/M%201?allowUnmapped=true&allowExternalDefinitions=true'
-      );
-    });
-  });
-
-  describe('Data 360', () => {
-    it('findDataSpace encodes the name; not found is undefined, other errors are rethrown', async () => {
-      request.onFirstCall().resolves({ name: 'ds', prefix: 'p' });
-      expect(await client.findDataSpace('my ds')).to.deep.equal({ name: 'ds', prefix: 'p' });
-      expect(request.firstCall.args[0]).to.equal('/services/data/v62.0/ssot/data-spaces/my%20ds');
-
-      request.onSecondCall().rejects(notFound());
-      expect(await client.findDataSpace('x')).to.equal(undefined);
-
-      request.onThirdCall().rejects(denied());
+    it('rejects a body that is not a job with UNEXPECTED_RESPONSE', async () => {
+      request.resolves('<html>proxy</html>');
       try {
-        await client.findDataSpace('x');
+        await client.getMetadataImport('J1', version);
         expect.fail('expected the error');
       } catch (e) {
-        expect((e as { errorCode: string }).errorCode).to.equal('INSUFFICIENT_ACCESS');
+        expect((e as ImportApiError).errorCode).to.equal('UNEXPECTED_RESPONSE');
       }
     });
 
-    it('findDataObject uses the path of each table type', async () => {
-      request.resolves({});
-
-      await client.findDataObject('Dlo', 'a__dll');
-      await client.findDataObject('Dmo', 'b__dlm');
-      await client.findDataObject('Cio', 'c__cio');
-
-      expect(request.args.map((a) => a[0])).to.deep.equal([
-        '/services/data/v62.0/ssot/data-lake-objects/a__dll',
-        '/services/data/v62.0/ssot/data-model-objects/b__dlm',
-        '/services/data/v62.0/ssot/calculated-insights/c__cio',
-      ]);
-    });
-
-    it('findDataObject returns undefined for ITEM_NOT_FOUND, and for INVALID_INPUT only on a DLO', async () => {
-      const itemNotFound = Object.assign(new Error('x'), { errorCode: 'ITEM_NOT_FOUND' });
-      const invalid = Object.assign(new Error('bad'), { errorCode: 'INVALID_INPUT' });
-      request.onCall(0).rejects(itemNotFound);
-      request.onCall(1).rejects(invalid);
-      request.onCall(2).rejects(invalid);
-
-      expect(await client.findDataObject('Dmo', 'x')).to.equal(undefined);
-      expect(await client.findDataObject('Dlo', 'x')).to.equal(undefined);
-      try {
-        await client.findDataObject('Dmo', 'x');
-        expect.fail('expected the error');
-      } catch (e) {
-        expect(e).to.equal(invalid);
-      }
-    });
-
-    it('findDataObject rethrows other errors', async () => {
-      const err = denied();
-      request.rejects(err);
-      try {
-        await client.findDataObject('Dlo', 'x');
-        expect.fail('expected the error');
-      } catch (e) {
-        expect(e).to.equal(err);
-      }
+    it('gets the job by its encoded id', async () => {
+      request.resolves({ jobId: 'J/1', status: 'Running', assets: [] });
+      await client.getMetadataImport('J/1', version);
+      expect(request.firstCall.args[0]).to.equal('/services/data/v68.0/app-assets/action/metadata-import/J%2F1');
     });
   });
 
   describe('debug log', () => {
     it('logs method, path without the instance URL, size and outcome', async () => {
       request.resolves({});
-      await client.createAsset('Dashboard', { a: 1 }, { major: 68, patch: 0 });
+      request.resolves({ jobId: 'J', status: 'Queued' });
+      await client.startMetadataImport(
+        Buffer.from('PK'),
+        { targetWorkspaceIdOrApiName: 'W', conflictMode: 'CreateOnly', validateOnly: false },
+        { major: 68, patch: 17 }
+      );
       await client.getAnalyticsVersion().catch(() => undefined);
 
       expect(debug.firstCall.args[0]).to.match(
-        /^POST \/services\/data\/v68\.0\/tableau\/dashboards\?minorVersion=0: ok in \d+ ms, sent 7 bytes$/
+        /^POST \/services\/data\/v68\.0\/app-assets\/action\/metadata-import: ok in \d+ ms, sent \d+ bytes$/
       );
       expect(debug.secondCall.args[0]).to.match(/^GET \/releaseVersion\.jsp: ok in \d+ ms$/);
     });

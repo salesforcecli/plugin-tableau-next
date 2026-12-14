@@ -351,3 +351,54 @@ function metadataProblemOrValue(value: unknown, asset: ManifestAsset): AssetMeta
     dependencies: dependencies as ZipDependency[],
   };
 }
+
+/**
+ * A zip for the import API from a file of an earlier plugin version (JSON): the layout the server writes and
+ * `readExportZip` reads. The workspace isn't written: import always goes to --destination-workspace.
+ */
+export async function writeExportZip(bundle: Bundle): Promise<Buffer> {
+  const zip = new JSZip();
+  const version = bundle.exportedAtVersion;
+  const manifestAssets: ManifestAsset[] = bundle.assets.map((a) => ({
+    apiName: a.name,
+    type: a.type,
+    path: zipPath(a.type, a.name),
+    requested: true,
+  }));
+  const manifest: Manifest = {
+    exportVersion: version,
+    exportedDate: bundle.exportedAt,
+    includeDependencies: true,
+    assets: manifestAssets,
+  };
+  zip.file(MANIFEST_ENTRY, JSON.stringify(manifest, null, 2));
+  for (const asset of bundle.assets) {
+    const path = zipPath(asset.type, asset.name);
+    const metadata: AssetMetadata = {
+      exportVersion: version,
+      apiName: asset.name,
+      type: asset.type,
+      label: asset.label,
+      dependencies: asset.dependencies.map((d) => ({ apiName: d.name, type: d.type })),
+    };
+    zip.file(`${path}metadata.json`, JSON.stringify(metadata, null, 2));
+    zip.file(`${path}payload.json`, JSON.stringify(asset.definition, null, 2));
+  }
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+}
+
+/**
+ * The number of entries and the size they inflate to, from the zip's own headers, for the import API's limits.
+ * `uncompressedBytes` is undefined if jszip no longer exposes the sizes (the server checks it anyway).
+ */
+export async function inspectZip(bytes: Buffer): Promise<{ entries: number; uncompressedBytes?: number }> {
+  const zip = await JSZip.loadAsync(bytes);
+  const files = Object.values(zip.files).filter((f) => !f.dir);
+  let total: number | undefined = 0;
+  for (const file of files) {
+    // eslint-disable-next-line no-underscore-dangle
+    const size = (file as unknown as { _data?: { uncompressedSize?: unknown } })._data?.uncompressedSize;
+    total = typeof size === 'number' && total !== undefined ? total + size : undefined;
+  }
+  return { entries: files.length, ...(total === undefined ? {} : { uncompressedBytes: total }) };
+}

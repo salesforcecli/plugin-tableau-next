@@ -66,13 +66,19 @@ describe('TableauClient debug log', () => {
 
   it('logs each call with method, path, size and outcome, but not the body', async () => {
     const lines: string[] = [];
-    const client = new TableauClient(connection(sinon.stub().resolves({ id: 'NEW' })), (m) => lines.push(m));
+    const client = new TableauClient(connection(sinon.stub().resolves({ jobId: 'J1', status: 'Queued' })), (m) =>
+      lines.push(m)
+    );
 
-    await client.createAsset('Visualization', { name: 'Secret_Label' }, { major: 68, patch: 7 });
+    await client.startMetadataImport(
+      Buffer.from('PK-zip-bytes'),
+      { targetWorkspaceIdOrApiName: 'Secret_Label', conflictMode: 'CreateOnly', validateOnly: true },
+      { major: 68, patch: 17 }
+    );
 
     expect(lines).to.have.length(1);
     expect(lines[0]).to.match(
-      /^POST \/services\/data\/v68\.0\/tableau\/visualizations\?minorVersion=7: ok in \d+ ms, sent 23 bytes$/
+      /^POST \/services\/data\/v68\.0\/app-assets\/action\/metadata-import: ok in \d+ ms, sent \d+ bytes$/
     );
     expect(lines[0]).to.not.include('Secret_Label');
   });

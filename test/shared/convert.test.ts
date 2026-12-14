@@ -16,7 +16,6 @@
 import { readFileSync } from 'node:fs';
 import { expect } from 'chai';
 import { decodeHtmlEntities, toInput } from '../../src/shared/convert.js';
-import { findDependencies } from '../../src/shared/dependencies.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const fixture = (name: string): any =>
@@ -52,12 +51,6 @@ describe('convert', () => {
         interactions: [{ parameters: { field: '{&quot;a&quot;:1}', destination: { target: '&lt;x&gt;' } } }],
       });
       expect(decoded.interactions[0].parameters).to.deep.equal({ field: '{"a":1}', destination: { target: '<x>' } });
-    });
-
-    it('depends on its semantic model', () => {
-      expect(findDependencies('Visualization', output).dependencies).to.deep.equal([
-        { type: 'SemanticModel', name: output.dataSource.name },
-      ]);
     });
   });
 
@@ -111,21 +104,6 @@ describe('convert', () => {
       expect(withTokens.widgets.p1.dynamicTokens).to.deep.equal({
         token_0: { query: 'q', source: { id: 's', name: 'SDM' } },
       });
-    });
-
-    it('finds visualization and semantic model dependencies', () => {
-      const { dependencies } = findDependencies('Dashboard', {
-        widgets: {
-          v: { type: 'visualization', name: 'v', source: { name: 'Viz_A', type: 'Visualization' } },
-          f: { type: 'filter', name: 'f', source: { name: 'SDM_A' } },
-          t: { type: 'text', name: 't', dynamicTokens: { token_0: { source: { name: 'SDM_A' } } } },
-          x: { type: 'text', name: 'x' },
-        },
-      });
-      expect(dependencies).to.deep.equal([
-        { type: 'Visualization', name: 'Viz_A' },
-        { type: 'SemanticModel', name: 'SDM_A' },
-      ]);
     });
   });
 

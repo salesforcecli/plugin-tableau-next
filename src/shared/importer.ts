@@ -14,28 +14,35 @@
  * limitations under the License.
  */
 import { Messages, SfError } from '@salesforce/core';
-import { AssetRef, AssetType, Bundle, BundleAsset, Dependency, externalDependencies, importOrder } from './bundle.js';
+import { AssetType, Bundle, BundleAsset, importOrder } from './bundle.js';
 import { DebugLog, debugLog } from './debug.js';
 import { createNamedError } from './errors.js';
 import { decodeHtmlEntities } from './convert.js';
-import { withoutSourceFields as stripSourceFields } from './metadataExport.js';
-import { DataObjectRef, semanticModelDataObjects } from './sdmConvert.js';
-import { describeError, errorCodeOf, TableauClient } from './tableauClient.js';
+import { inspectZip, writeExportZip } from './exportZip.js';
+import {
+  FIRST_IMPORT_VERSION,
+  IMPORT_LIMITS,
+  ImportApiError,
+  ImportJob,
+  ImportJobAsset,
+  importError,
+  isJobDone,
+  norm,
+} from './metadataImport.js';
+import { TableauClient } from './tableauClient.js';
 import {
   AnalyticsVersion,
   apiVersionFor,
+  capAnalyticsVersion,
   compareAnalyticsVersions,
   formatAnalyticsVersion,
   parseAnalyticsVersion,
   parseApiVersion,
+  releaseNameFor,
 } from './version.js';
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
 const messages = Messages.loadMessages('@salesforce/plugin-tableau-next', 'importer');
-
-// The Connect payloads are large and version-dependent; only the parts we reshape are typed.
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
-type Json = Record<string, any>;
 
 export type ImportAction =
   | 'created'
@@ -51,26 +58,51 @@ export type ImportAction =
 
 export type AssetResult = { type: AssetType; name: string; action: ImportAction; id?: string };
 
+/** How long the import waits, and for how long between looks. Only tests change these. */
+export type ImportTiming = {
+  /** First wait between two looks at the job; it grows by half each time up to `maxPollMs`. */
+  pollMs: number;
+  maxPollMs: number;
+  /** How long to wait for the job to end. */
+  timeoutMs: number;
+  /** How long to retry while the server runs another import for the user. */
+  busyTimeoutMs: number;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+};
+
+const DEFAULT_TIMING: ImportTiming = {
+  pollMs: 2000,
+  maxPollMs: 10_000,
+  timeoutMs: 10 * 60_000,
+  busyTimeoutMs: 2 * 60_000,
+  sleep: async (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: () => Date.now(),
+};
+
 export type ImportOptions = {
   destinationWorkspace: string;
   dryRun: boolean;
   /**
-   * Whether assets that already exist in the destination workspace are overwritten. Without it the import fails,
-   * before writing anything (and in a dry run too), listing every asset that exists.
+   * Whether assets that already exist in the destination workspace are overwritten (conflict mode Upsert). Without
+   * it the import fails, before writing anything (and in a dry run too), listing every asset that exists.
    */
   overwrite: boolean;
-  log: (message: string) => void;
-  /** `--api-version`: lookups use it through the connection; writes, at the file's version, must not exceed it. */
+  /** The file's bytes, when it is a zip: sent as they are. Without it (a JSON file), a zip is built from the bundle. */
+  zip?: Buffer;
+  /** Called with what the import is waiting for, to show the user. */
+  progress?: (message: string) => void;
+  /** `--api-version`: the REST version of the calls can't be higher than this, and it can't be lower than the file's. */
   apiVersion?: string;
   debug?: DebugLog;
+  timing?: Partial<ImportTiming>;
 };
 
 /**
- * Imports the assets of an export file into the target org.
- *
- * Everything that can fail is checked before the first write: version, workspace, every dependency, the
- * dataspaces and Data 360 tables the semantic models use, and, without `overwrite`, that none of the assets
- * already exists. References are then switched from source-org ids to target-org ids, looked up by API name.
+ * Imports the assets of an export file into the target org with the server's metadata-import API: one call
+ * starts a job, and the plugin waits for it. The server checks the file, orders the assets, links them to what
+ * they depend on, writes them and reports each one; the plugin only checks what it can before sending (the
+ * file's size, the target's release and version, the workspace) and turns the job into a result or an error.
  */
 export async function importBundle(
   client: TableauClient,
@@ -78,301 +110,226 @@ export async function importBundle(
   options: ImportOptions
 ): Promise<AssetResult[]> {
   const debug = options.debug ?? debugLog('import');
+  const timing = { ...DEFAULT_TIMING, ...options.timing };
+  const assets = importOrder(bundle.assets);
   debug(
-    `File has ${bundle.assets.length} asset(s), exported at ${bundle.exportedAtVersion}${
+    `File has ${assets.length} asset(s), exported at ${bundle.exportedAtVersion}${
       bundle.source ? ` from org ${bundle.source.orgId}` : ''
     }`
   );
-  const version = await checkVersion(client, bundle, options.apiVersion, debug);
+  const zip = options.zip ?? (await writeExportZip({ ...bundle, assets }));
+  await checkLimits(zip, assets.length);
 
+  const target = await checkVersions(client, bundle, options.apiVersion, debug);
   const workspace = await findWorkspace(client, options.destinationWorkspace);
   debug(`Workspace ${options.destinationWorkspace}: ${workspace ? `found (${String(workspace.id)})` : 'not found'}`);
   if (!workspace) {
     throw messages.createError('error.WorkspaceNotFound', [options.destinationWorkspace]);
   }
 
-  const assets = importOrder(bundle.assets);
-  // Independent lookups; run them together.
-  const [depsResult, { existing, workspaceAssets }, refsResult] = await Promise.all([
-    settle(resolveDependencies(client, assets, debug)),
-    findExisting(client, assets, workspace, debug),
-    settle(checkReferenced(client, bundle, assets, debug)),
-    checkDataObjects(client, assets, options.log, debug),
-    checkDataspaces(client, assets, debug),
-  ]);
-  const [ids, referencedIds] = bothChecked(depsResult, refsResult);
-  const plan = assets.map((asset) => ({ asset, exists: existing.has(key(asset.type, asset.name)) }));
-  const already = plan.filter((p) => p.exists);
-  if (already.length > 0 && !options.overwrite) {
-    const list = already.map(({ asset }) => `  - ${asset.type} ${asset.name}`).join('\n');
-    throw messages.createError('error.AssetsExist', [String(workspace.name), list]);
-  }
-  debug(
-    `Checks passed. Plan: ${plan
-      .map(({ asset, exists }) => `${exists ? 'update' : 'create'} ${asset.type} ${asset.name}`)
-      .join(', ')}`
-  );
-
-  const references = planReferences(bundle, [ids, referencedIds], workspaceAssets);
-  debug(
-    `References: ${
-      references.length > 0
-        ? references.map(({ ref, has }) => `${ref.type} ${ref.name} (${has ? 'already there' : 'to add'})`).join(', ')
-        : 'none'
-    }`
-  );
-
-  if (options.dryRun) {
-    return [
-      ...plan.map(
-        ({ asset, exists }): AssetResult => ({
-          type: asset.type,
-          name: asset.name,
-          action: exists ? 'would-update' : 'would-create',
-        })
-      ),
-      ...references.map(
-        ({ ref, has }): AssetResult => ({
-          type: ref.type,
-          name: ref.name,
-          action: has ? 'already-referenced' : 'would-reference',
-        })
-      ),
-    ];
-  }
-
-  const results: AssetResult[] = [];
-  for (const [index, { asset, exists }] of plan.entries()) {
-    const body = remap(withoutSourceFields(asset), ids, workspace);
-    debug(`${asset.type} ${asset.name} references in the target org: ${describeReferences(asset, body)}`);
-    options.log(
-      `${exists ? 'Updating' : 'Creating'} ${asset.type} ${asset.name} at version ${formatAnalyticsVersion(version)}`
-    );
-    // Sequential on purpose: a dashboard needs the ids of the visualizations saved before it, and a
-    // visualization the id of its semantic model.
-    let saved: Json;
-    try {
-      // eslint-disable-next-line no-await-in-loop
-      saved = await save(client, asset, body, exists, version);
-    } catch (e) {
-      debug(`Saving ${asset.type} ${asset.name} failed: ${describeError(e)}`);
-      throw writeError(e, { asset, exists }, results, plan.slice(index + 1));
-    }
-    const id = typeof saved?.id === 'string' ? saved.id : undefined;
-    debug(`${exists ? 'Updated' : 'Created'} ${asset.type} ${asset.name}: id ${id ?? 'not returned'}`);
-    if (asset.type !== 'Dashboard' && id) {
-      ids.set(key(asset.type, asset.name), id);
-    }
-    results.push({ type: asset.type, name: asset.name, action: exists ? 'updated' : 'created', id });
-  }
-
-  await addReferences(client, workspace, references, results, options.log, debug);
-  return results;
+  const request = {
+    // The id, not the name: the server creates a workspace it doesn't find, and this import must not.
+    targetWorkspaceIdOrApiName: typeof workspace.id === 'string' ? workspace.id : options.destinationWorkspace,
+    conflictMode: options.overwrite ? ('Upsert' as const) : ('CreateOnly' as const),
+    validateOnly: options.dryRun,
+  };
+  options.progress?.(messages.getMessage('progress.starting'));
+  const started = await startJob(client, zip, request, target, client.username, timing, debug);
+  debug(`Import job ${started.jobId} started (${started.status})`);
+  const job = await waitForJob(client, started, target, options, timing, debug);
+  debug(`Import job ${job.jobId} ended: ${job.status}`);
+  return jobResults(job, assets, options);
 }
 
-type PlannedReference = { ref: AssetRef; id: string; has: boolean };
+/** The server's limits, so a file over one fails here with the number rather than as a 400 from the server. */
+async function checkLimits(zip: Buffer, assetCount: number): Promise<void> {
+  const mb = (bytes: number): string => (bytes / (1024 * 1024)).toFixed(1);
+  const tooLarge = (problem: string): SfError =>
+    createNamedError(messages, 'error.ImportFileTooLarge', 'ImportFileTooLargeError', [
+      problem,
+      mb(IMPORT_LIMITS.maxCompressedBytes),
+      IMPORT_LIMITS.maxEntries,
+      IMPORT_LIMITS.maxAssets,
+    ]);
+  if (assetCount > IMPORT_LIMITS.maxAssets) {
+    throw tooLarge(`it has ${assetCount} assets`);
+  }
+  if (zip.length > IMPORT_LIMITS.maxCompressedBytes) {
+    throw tooLarge(`it is ${mb(zip.length)} MB`);
+  }
+  const { entries, uncompressedBytes } = await inspectZip(zip);
+  if (entries > IMPORT_LIMITS.maxEntries) {
+    throw tooLarge(`it has ${entries} files`);
+  }
+  if (uncompressedBytes !== undefined && uncompressedBytes > IMPORT_LIMITS.maxUncompressedBytes) {
+    throw tooLarge(`it is ${mb(uncompressedBytes)} MB once unzipped`);
+  }
+}
+
+/** `264.17` for analytics version 68.17: the name the release goes by, and its patch. */
+function releaseLabel(version: AnalyticsVersion): string {
+  return `${releaseNameFor(version)}.${version.patch}`;
+}
 
 /**
- * What the workspace only references, with its target-org id (found by the dependency check or the reference
- * check) and whether the destination workspace already has it, in either usage.
+ * Checks what decides whether the API can take the file, and returns the version the calls are made at: the
+ * target's, capped by --api-version.
  */
-function planReferences(
+async function checkVersions(
+  client: TableauClient,
   bundle: Bundle,
-  idMaps: Array<Map<string, string>>,
-  workspaceAssets: Map<string, string>
-): PlannedReference[] {
-  const seen = new Set<string>();
-  return (bundle.workspace?.referenced ?? []).flatMap((ref) => {
-    if (seen.has(key(ref.type, ref.name))) {
-      return [];
-    }
-    seen.add(key(ref.type, ref.name));
-    const id = idMaps.map((m) => m.get(key(ref.type, ref.name))).find((i) => i !== undefined);
-    // The checks passed, so every reference has an id.
-    return id === undefined ? [] : [{ ref, id, has: workspaceAssets.has(id) }];
-  });
-}
-
-/** Adds each reference the destination workspace doesn't have yet, one at a time; stops at the first failure. */
-async function addReferences(
-  client: TableauClient,
-  workspace: Json,
-  references: PlannedReference[],
-  results: AssetResult[],
-  log: (message: string) => void,
+  apiVersion: string | undefined,
   debug: DebugLog
-): Promise<void> {
-  for (const [index, { ref, id, has }] of references.entries()) {
-    if (has) {
-      results.push({ type: ref.type, name: ref.name, action: 'already-referenced', id });
-      continue;
-    }
-    log(`Adding ${ref.type} ${ref.name} to the workspace as Referenced`);
-    try {
-      // Sequential, like the saves.
-      // eslint-disable-next-line no-await-in-loop
-      const added = await client.addReferencedAsset(String(workspace.id ?? workspace.name), ref.type, id);
-      if (!added) {
-        // 304: the workspace already has it.
-        debug(`${ref.type} ${ref.name}: the workspace already has it (304)`);
-        results.push({ type: ref.type, name: ref.name, action: 'already-referenced', id });
-        continue;
-      }
-    } catch (e) {
-      if (!isDuplicate(e)) {
-        debug(`Adding ${ref.type} ${ref.name} failed: ${describeError(e)}`);
-        throw referenceError(
-          e,
-          ref,
-          results,
-          references.slice(index + 1).map((r) => r.ref)
-        );
-      }
-      debug(`${ref.type} ${ref.name}: the workspace already has it`);
-      results.push({ type: ref.type, name: ref.name, action: 'already-referenced', id });
-      continue;
-    }
-    debug(`Referenced ${ref.type} ${ref.name}: ${id}`);
-    results.push({ type: ref.type, name: ref.name, action: 'referenced', id });
+): Promise<AnalyticsVersion> {
+  const fileVersion = parseAnalyticsVersion(bundle.exportedAtVersion);
+  const maxRelease = apiVersion ? parseApiVersion(apiVersion) : undefined;
+  if (maxRelease !== undefined && maxRelease < FIRST_IMPORT_VERSION.major) {
+    throw messages.createError(
+      'error.ApiVersionTooLow',
+      [apiVersion ?? '', apiVersionFor({ major: FIRST_IMPORT_VERSION.major, patch: 0 })],
+      [apiVersionFor({ major: FIRST_IMPORT_VERSION.major, patch: 0 })]
+    );
   }
+  if (maxRelease !== undefined && maxRelease < fileVersion.major) {
+    throw messages.createError(
+      'error.ApiVersionBelowFile',
+      [apiVersion ?? '', formatAnalyticsVersion(fileVersion)],
+      [apiVersionFor(fileVersion), apiVersion ?? '']
+    );
+  }
+  const target = await client.getAnalyticsVersion();
+  debug(`File version ${formatAnalyticsVersion(fileVersion)}, target org version ${formatAnalyticsVersion(target)}`);
+  if (compareAnalyticsVersions(target, FIRST_IMPORT_VERSION) < 0) {
+    throw createNamedError(messages, 'error.TargetReleaseTooOld', 'TargetReleaseTooOldError', [
+      client.username,
+      releaseLabel(target),
+      releaseLabel(FIRST_IMPORT_VERSION),
+    ]);
+  }
+  if (compareAnalyticsVersions(fileVersion, target) > 0) {
+    throw messages.createError('error.TargetVersionTooLow', [
+      formatAnalyticsVersion(fileVersion),
+      formatAnalyticsVersion(target),
+    ]);
+  }
+  return capAnalyticsVersion(target, maxRelease);
 }
 
-type Settled<T> = { value?: T; error?: unknown };
-
-/** Lets two checks both finish, so a run can report what each found missing. */
-async function settle<T>(p: Promise<T>): Promise<Settled<T>> {
-  try {
-    return { value: await p };
-  } catch (error) {
-    return { error };
-  }
-}
-
-/** The two id maps, or the error of whichever check failed (one error naming both lists if both did). */
-function bothChecked(
-  deps: Settled<Map<string, string>>,
-  refs: Settled<Map<string, string>>
-): [Map<string, string>, Map<string, string>] {
-  if (deps.error !== undefined && refs.error !== undefined) {
-    throw mergeErrors(deps.error, refs.error);
-  }
-  if (deps.error !== undefined || refs.error !== undefined) {
-    throw deps.error ?? refs.error;
-  }
-  return [deps.value ?? new Map<string, string>(), refs.value ?? new Map<string, string>()];
-}
-
-/** One error that carries both lists of missing assets (the dependency check and the reference check). */
-function mergeErrors(first: unknown, second: unknown): unknown {
-  if (first instanceof SfError && second instanceof SfError) {
-    first.message = `${first.message}\n\n${second.message}`;
-    return first;
-  }
-  return first;
-}
-
-/**
- * The workspace assets API answers an asset it already has with 304 DUPLICATE_VALUE (jsforce may surface it as
- * an error).
- */
-function isDuplicate(e: unknown): boolean {
-  const err = e as { errorCode?: string; statusCode?: number; message?: string } | null;
-  return Boolean(err && `${err.errorCode ?? ''} ${err.message ?? ''}`.includes('DUPLICATE_VALUE'));
-}
-
-/**
- * Like writeError, for a reference that couldn't be added: the assets were saved (and the references before it
- * added), the failed reference and the ones after it weren't. Running the import again finishes the job.
- */
-function referenceError(e: unknown, failed: AssetRef, saved: AssetResult[], remaining: AssetRef[]): SfError {
-  const reason = decodeHtmlEntities(e instanceof Error ? e.message : String(e)).replace(/\.$/, '');
-  const unsaved = (r: AssetRef, why: UnsavedAsset['reason']): UnsavedAsset => ({
-    type: r.type,
-    name: r.name,
-    action: 'reference',
-    reason: why,
-  });
-  const notSaved = [unsaved(failed, 'failed'), ...remaining.map((r) => unsaved(r, 'not-attempted'))];
-  const details = [
-    '',
-    messages.getMessage('partialImport.saved'),
-    ...(saved.length > 0
-      ? saved.map((a) => `  - ${a.type} ${a.name} (${a.action}${a.id ? `, ${a.id}` : ''})`)
-      : [`  ${messages.getMessage('partialImport.none')}`]),
-    messages.getMessage('partialImport.notSaved'),
-    ...notSaved.map(
-      (a) =>
-        `  - ${a.type} ${a.name} (${messages.getMessage(
-          a.reason === 'failed' ? 'partialImport.failed' : 'partialImport.notAttempted',
-          [a.action]
-        )})`
-    ),
-  ].join('\n');
-  const [messageKey, name] = isAccessDenied(e)
-    ? ['error.AccessDenied', 'AccessDeniedError']
-    : ['error.ImportFailed', 'ImportFailedError'];
-  const error = createNamedError(
-    messages,
-    messageKey,
-    name,
-    [`add ${failed.type} "${failed.name}" to the workspace as Referenced`, reason, details],
-    toError(e),
-    saved.length > 0 ? [messages.getMessage('partialImport.rerun')] : []
-  );
-  if (saved.length > 0) {
-    error.exitCode = PARTIAL_SUCCESS_EXIT_CODE;
-  }
-  return error.setData({ saved, notSaved } satisfies ImportFailureData);
-}
-
-async function save(
+/** Starts the job. The server runs one import per user at a time: while it is busy, tries again, then gives up. */
+async function startJob(
   client: TableauClient,
-  asset: BundleAsset,
-  body: Json,
-  exists: boolean,
-  version: AnalyticsVersion
-): Promise<Json> {
-  if (asset.type === 'SemanticModel') {
-    return exists ? client.updateSemanticModel(asset.name, body, version) : client.createSemanticModel(body, version);
-  }
-  return exists
-    ? client.updateAsset(asset.type, asset.name, body, version)
-    : client.createAsset(asset.type, body, version);
-}
-
-async function findWorkspace(client: TableauClient, name: string): Promise<Json | undefined> {
-  try {
-    return await client.findWorkspace(name);
-  } catch (e) {
-    if (isAccessDenied(e)) {
-      throw messages.createError('error.WorkspaceAccessDenied', [name], [], toError(e));
+  zip: Buffer,
+  request: { targetWorkspaceIdOrApiName: string; conflictMode: 'CreateOnly' | 'Upsert'; validateOnly: boolean },
+  version: AnalyticsVersion,
+  org: string,
+  timing: ImportTiming,
+  debug: DebugLog
+): Promise<ImportJob> {
+  const deadline = timing.now() + timing.busyTimeoutMs;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      // Sequential on purpose: each attempt follows the server's answer to the one before.
+      // eslint-disable-next-line no-await-in-loop
+      return await client.startMetadataImport(zip, request, version);
+    } catch (e) {
+      if (!(e instanceof ImportApiError) || !e.isBusy) {
+        throw importError(e, org);
+      }
+      if (timing.now() >= deadline) {
+        throw messages.createError('error.ImportBusy', [Math.round(timing.busyTimeoutMs / 1000)], [], e);
+      }
+      // Backoff with jitter, so parallel runs don't retry in step.
+      const wait = Math.min(1000 * 2 ** attempt, 15_000) * (0.5 + Math.random() / 2);
+      debug(`Another import is running for this user; trying again in ${Math.round(wait)} ms`);
+      // eslint-disable-next-line no-await-in-loop
+      await timing.sleep(wait);
     }
-    throw e;
   }
 }
 
-function isAccessDenied(e: unknown): boolean {
-  if (e === null || typeof e !== 'object') {
-    return false;
+/** Looks at the job until it ends (Succeeded or Failed), backing off from `pollMs` to `maxPollMs`. */
+async function waitForJob(
+  client: TableauClient,
+  started: ImportJob,
+  version: AnalyticsVersion,
+  options: ImportOptions,
+  timing: ImportTiming,
+  debug: DebugLog
+): Promise<ImportJob> {
+  const deadline = timing.now() + timing.timeoutMs;
+  let job = started;
+  let wait = timing.pollMs;
+  while (!isJobDone(job)) {
+    if (timing.now() >= deadline) {
+      throw messages.createError('error.ImportTimeout', [job.jobId, Math.round(timing.timeoutMs / 60_000)]);
+    }
+    // eslint-disable-next-line no-await-in-loop
+    await timing.sleep(wait);
+    wait = Math.min(Math.round(wait * 1.5), timing.maxPollMs);
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      job = await client.getMetadataImport(started.jobId, version);
+    } catch (e) {
+      throw importError(e, client.username);
+    }
+    const done = (job.assets ?? []).filter((a) => ['succeeded', 'failed', 'skipped'].includes(norm(a.status))).length;
+    debug(`Import job ${job.jobId}: ${job.status}, ${done} of ${(job.assets ?? []).length} asset(s) done`);
+    options.progress?.(messages.getMessage('progress.job', [job.status, done, (job.assets ?? []).length]));
   }
-  const err = e as { errorCode?: string; name?: string; message?: string };
-  // The semantic layer says "User lacks the required Create permissions".
-  return /access denied|access_denied|insufficient_access|forbidden|don't have access|lacks the required/i.test(
-    [err.errorCode, err.name, err.message].filter(Boolean).join(' ')
-  );
+  return job;
 }
 
-/** Keeps a non-Error rejection (a string, a plain object) as the cause instead of dropping it. */
-function toError(e: unknown): Error {
-  return e instanceof Error ? e : new Error(typeof e === 'string' ? e : JSON.stringify(e) ?? String(e));
-}
+const sameAsset = (a: ImportJobAsset, b: { type: string; name: string }): boolean =>
+  norm(a.type) === norm(b.type) && a.apiName.toLowerCase() === b.name.toLowerCase();
+
+const isUpdate = (a: ImportJobAsset): boolean => norm(a.operation) === 'update';
 
 /**
- * Whether the import replaced (or, in a dry run, would replace) an existing semantic model. The semantic layer
- * replaces a model in full (PUT), so definitions the target's copy has and the file doesn't are removed.
+ * The job as the plugin's result, in the file's order. A job that failed becomes an error (see jobError). The
+ * assets a workspace only references come back as extra entries of the job (reference results).
  */
-export function isReplacedSemanticModel(a: AssetResult): boolean {
-  return a.type === 'SemanticModel' && (a.action === 'updated' || a.action === 'would-update');
+function jobResults(job: ImportJob, assets: BundleAsset[], options: ImportOptions): AssetResult[] {
+  const results = job.assets ?? [];
+  if (norm(job.status) !== 'succeeded' || results.some((a) => norm(a.status) === 'failed')) {
+    throw jobError(job, assets, options);
+  }
+  const out: AssetResult[] = assets.map((asset): AssetResult => {
+    const r = results.find((j) => sameAsset(j, asset));
+    if (!r) {
+      throw messages.createError('error.UnexpectedImportResponse', [
+        `the job has no result for ${asset.type} ${asset.name}`,
+      ]);
+    }
+    const update = isUpdate(r) || norm(r.status) === 'wouldupdate';
+    if (options.dryRun) {
+      return { type: asset.type, name: asset.name, action: update ? 'would-update' : 'would-create' };
+    }
+    return {
+      type: asset.type,
+      name: asset.name,
+      action: update ? 'updated' : 'created',
+      ...(r.targetId ? { id: r.targetId } : {}),
+    };
+  });
+  // Reference results (assets the workspace only references); not part of the file's own assets.
+  for (const r of results.filter((j) => !assets.some((a) => sameAsset(j, a)))) {
+    const kind = `${norm(r.operation)} ${norm(r.status)}`;
+    if (!kind.includes('referenc') || !isAssetType(r.type)) {
+      continue;
+    }
+    const already = kind.includes('already');
+    out.push({
+      type: r.type,
+      name: r.apiName,
+      action: already ? 'already-referenced' : options.dryRun ? 'would-reference' : 'referenced',
+      ...(r.targetId ? { id: r.targetId } : {}),
+    });
+  }
+  return out;
+}
+
+function isAssetType(type: string): type is AssetType {
+  return type === 'Dashboard' || type === 'Visualization' || type === 'SemanticModel';
 }
 
 /** An asset the import didn't save, and why: its save failed, or it comes after the one that did. */
@@ -393,415 +350,155 @@ export type UnsavedAsset = {
  */
 export const PARTIAL_SUCCESS_EXIT_CODE = 68;
 
-/** The `data` of a failed save's error, so `--json` callers see what was and wasn't saved. */
+/** The `data` of a failed import's error, so `--json` callers see what was and wasn't saved. */
 export type ImportFailureData = { saved: AssetResult[]; notSaved: UnsavedAsset[] };
 
-type Planned = { asset: BundleAsset; exists: boolean };
+const reasonOf = (a: ImportJobAsset): string =>
+  decodeHtmlEntities(a.message ?? '')
+    .replace(/\.$/, '')
+    .trim();
+
+/** `  - <Type> <name>` for each asset, with the server's detail when it gave one. */
+function listAssets(failed: ImportJobAsset[]): string {
+  return failed.map((a) => `  - ${a.type} ${a.apiName}${reasonOf(a) ? `: ${reasonOf(a)}` : ''}`).join('\n');
+}
+
+/** The Data 360 objects (or dataspaces) the server says are missing, one per line; the assets' own list if it named none. */
+function listDataObjects(failed: ImportJobAsset[], dataspace: boolean): string {
+  const lines = failed.flatMap((a) =>
+    (a.dataCloudDependencies ?? [])
+      .filter((d) => d.found === false || ['false', 'notfound', 'missing'].includes(norm(String(d.found))))
+      .filter((d) => (norm(d.type) === 'dataspace') === dataspace)
+      .map((d) => `  - ${[d.type, d.name].filter(Boolean).join(' ')}`)
+  );
+  return lines.length > 0 ? [...new Set(lines)].join('\n') : listAssets(failed);
+}
+
+/** The error for the first failed asset's code, with the server's detail added. */
+function failureError(
+  code: string,
+  first: ImportJobAsset | undefined,
+  same: ImportJobAsset[],
+  workspace: string,
+  what: string,
+  job: ImportJob
+): SfError {
+  if (code === 'assetexists') {
+    return messages.createError('error.AssetsExist', [workspace, listAssets(same)]);
+  } else if (code === 'assetinotherworkspace') {
+    return messages.createError('error.AssetInOtherWorkspace', [workspace, listAssets(same)]);
+  } else if (code === 'missingdependencies') {
+    return messages.createError('error.MissingDependencies', [listAssets(same)]);
+  } else if (code === 'missingdataobjects') {
+    return messages.createError('error.MissingDataObjects', [listDataObjects(same, false)]);
+  } else if (code === 'dataspacemismatch') {
+    return messages.createError('error.DataspaceMismatch', [listDataObjects(same, true)]);
+  } else if (code.includes('referenced')) {
+    return messages.createError('error.MissingReferencedAssets', [listAssets(same)]);
+  } else if (code === 'accessdenied') {
+    return createNamedError(
+      messages,
+      first?.type === 'SemanticModel' ? 'error.SemanticModelAccessDenied' : 'error.AccessDenied',
+      'AccessDeniedError',
+      [what, first ? reasonOf(first) : '', '']
+    );
+  } else {
+    const reason = first
+      ? reasonOf(first) || (first.errorCode ?? '') || 'unknown error'
+      : decodeHtmlEntities(job.message ?? 'unknown error');
+    return messages.createError('error.ImportFailed', [what, reason.replace(/\.$/, ''), '']);
+  }
+}
 
 /**
- * Turns a failed save into an error that says what was being saved, what is already in the target org, and
- * what isn't. jsforce errors carry no useful code, so without this the CLI prints "Error (1)".
- *
- * Saves run one at a time and the failed one stops the import, so the assets before it are saved, it and
- * the ones after it aren't. Running the same import again finds the saved ones in the destination workspace and
- * updates them in place, so it finishes the job without duplicates.
+ * Turns a failed job into an error that says what failed and what is already in the target org. The error is
+ * named for the first failed asset's `errorCode`, which the NUTs and scripts match on; the message is built here,
+ * from the plugin's own text, with the server's detail added. If assets were saved first, the error also
+ * lists what was saved and what wasn't, exits with 68 and carries both lists in its `data`.
  */
-function writeError(e: unknown, failed: Planned, saved: AssetResult[], remaining: Planned[]): SfError {
-  // The semantic layer HTML-encodes its messages ("doesn&#39;t").
-  const reason = decodeHtmlEntities(e instanceof Error ? e.message : String(e)).replace(/\.$/, '');
-  const what = `${failed.exists ? 'update' : 'create'} ${failed.asset.type} "${failed.asset.name}"`;
-  const unsaved = (p: Planned, why: UnsavedAsset['reason']): UnsavedAsset => ({
-    type: p.asset.type,
-    name: p.asset.name,
-    action: p.exists ? 'update' : 'create',
-    reason: why,
-  });
-  const notSaved = [unsaved(failed, 'failed'), ...remaining.map((p) => unsaved(p, 'not-attempted'))];
-  // With one asset in the file the first line already says it all.
-  const partial = saved.length > 0 || remaining.length > 0;
+function jobError(job: ImportJob, assets: BundleAsset[], options: ImportOptions): SfError {
+  const results = job.assets ?? [];
+  const failed = results.filter((a) => norm(a.status) === 'failed');
+  const saved: AssetResult[] = options.dryRun
+    ? []
+    : results
+        .filter((a) => norm(a.status) === 'succeeded' && assets.some((x) => sameAsset(a, x)))
+        .map(
+          (a): AssetResult => ({
+            type: a.type as AssetType,
+            name: a.apiName,
+            action: isUpdate(a) ? 'updated' : 'created',
+            ...(a.targetId ? { id: a.targetId } : {}),
+          })
+        );
+  const notSaved: UnsavedAsset[] = assets
+    .filter((asset) => !saved.some((s) => s.type === asset.type && s.name.toLowerCase() === asset.name.toLowerCase()))
+    .map((asset) => {
+      const r = results.find((j) => sameAsset(j, asset));
+      return {
+        type: asset.type,
+        name: asset.name,
+        action: r && isUpdate(r) ? 'update' : options.overwrite ? 'update' : 'create',
+        reason: r && norm(r.status) === 'failed' ? 'failed' : 'not-attempted',
+      } satisfies UnsavedAsset;
+    });
+  // A job that failed with no failed asset (for example, it was cancelled) is its own failure.
+  const first = failed[0];
+  const code = norm(first?.errorCode);
+  const same = first ? failed.filter((a) => norm(a.errorCode) === code) : [];
+  const workspace = options.destinationWorkspace;
+  const what = first ? `import ${first.type} "${first.apiName}"` : 'import the assets';
+
+  const error = failureError(code, first, same, workspace, what, job);
+
+  if (saved.length === 0) {
+    return error.setData({ saved, notSaved } satisfies ImportFailureData);
+  }
   // Joined here rather than written as one multi-line message: on Windows the messages file is checked out
   // with CRLF line endings, which would end up in the output.
-  const details = partial
-    ? [
-        '',
-        messages.getMessage('partialImport.saved'),
-        ...(saved.length > 0
-          ? saved.map((a) => `  - ${a.type} ${a.name} (${a.action}${a.id ? `, ${a.id}` : ''})`)
-          : [`  ${messages.getMessage('partialImport.none')}`]),
-        messages.getMessage('partialImport.notSaved'),
-        ...notSaved.map(
-          (a) =>
-            `  - ${a.type} ${a.name} (${messages.getMessage(
-              a.reason === 'failed' ? 'partialImport.failed' : 'partialImport.notAttempted',
-              [a.action]
-            )})`
-        ),
-        // Updates aren't rolled back: the target now mixes the file's versions with the previous ones.
-        ...(saved.some((a) => a.action === 'updated') ? [messages.getMessage('partialImport.mixedVersions')] : []),
-        ...(saved.some(isReplacedSemanticModel) ? [messages.getMessage('partialImport.semanticModelsReplaced')] : []),
-      ].join('\n')
-    : '';
-
-  const [messageKey, name] = isAccessDenied(e)
-    ? [
-        failed.asset.type === 'SemanticModel' ? 'error.SemanticModelAccessDenied' : 'error.AccessDenied',
-        'AccessDeniedError',
-      ]
-    : ['error.ImportFailed', 'ImportFailedError'];
-  const error = createNamedError(
-    messages,
-    messageKey,
-    name,
-    [what, reason, details],
-    toError(e),
-    saved.length > 0 ? [messages.getMessage('partialImport.rerun')] : []
-  );
-  if (saved.length > 0) {
-    error.exitCode = PARTIAL_SUCCESS_EXIT_CODE;
-  }
+  const details = [
+    '',
+    messages.getMessage('partialImport.saved'),
+    ...saved.map((a) => `  - ${a.type} ${a.name} (${a.action}${a.id ? `, ${a.id}` : ''})`),
+    messages.getMessage('partialImport.notSaved'),
+    ...notSaved.map(
+      (a) =>
+        `  - ${a.type} ${a.name} (${messages.getMessage(
+          a.reason === 'failed' ? 'partialImport.failed' : 'partialImport.notAttempted',
+          [a.action]
+        )})`
+    ),
+    // Updates aren't rolled back: the target now mixes the file's versions with the previous ones.
+    ...(saved.some((a) => a.action === 'updated') ? [messages.getMessage('partialImport.mixedVersions')] : []),
+  ].join('\n');
+  error.message = `${error.message}\n${details}`;
+  error.actions = [...(error.actions ?? []), messages.getMessage('partialImport.rerun')];
+  error.exitCode = PARTIAL_SUCCESS_EXIT_CODE;
   return error.setData({ saved, notSaved } satisfies ImportFailureData);
 }
 
-/**
- * Finds which assets in the file already exist, and fails if any of them was created in another workspace.
- * API names are unique across the org, so importing one of those would change that other workspace's asset.
- * Only the file's assets must be created here; their dependencies may be referenced.
- * A semantic model records its workspace itself (workspaceId); one with no workspace may be updated.
- */
-async function findExisting(
-  client: TableauClient,
-  assets: BundleAsset[],
-  workspace: Json,
-  debug: DebugLog
-): Promise<{ existing: Set<string>; workspaceAssets: Map<string, string> }> {
-  const workspaceAssets = await client.getWorkspaceAssets(workspace.id ?? workspace.name);
-  const createdHere = new Set([...workspaceAssets].filter(([, usage]) => usage === 'Created').map(([id]) => id));
-  debug(`Workspace ${String(workspace.name)} has ${workspaceAssets.size} asset(s), ${createdHere.size} created in it`);
-  const found = await Promise.all(
-    assets.map(async (asset) => ({
-      asset,
-      existing:
-        asset.type === 'SemanticModel'
-          ? await client.findSemanticModel(asset.name)
-          : await client.findAsset(asset.type, asset.name),
-    }))
-  );
-  const inOtherWorkspace = (asset: BundleAsset, existing: Json): boolean =>
-    asset.type === 'SemanticModel'
-      ? Boolean(existing.workspaceId) && existing.workspaceId !== workspace.id
-      : !createdHere.has(String(existing.id));
-  for (const { asset, existing } of found) {
-    debug(
-      `${asset.type} ${asset.name}: ` +
-        (existing
-          ? `exists in the target (${String(existing.id)}), ${
-              inOtherWorkspace(asset, existing) ? 'in another workspace' : 'in this workspace'
-            }`
-          : 'not in the target yet')
-    );
-  }
-  const elsewhere = found.filter(({ asset, existing }) => existing && inOtherWorkspace(asset, existing));
-  if (elsewhere.length > 0) {
-    const list = elsewhere.map(({ asset }) => `  - ${asset.type} ${asset.name}`).join('\n');
-    throw messages.createError('error.AssetInOtherWorkspace', [String(workspace.name), list]);
-  }
-  return {
-    existing: new Set(found.filter(({ existing }) => existing).map(({ asset }) => key(asset.type, asset.name))),
-    workspaceAssets,
-  };
-}
-
-/**
- * The file was read at a version; the target must be at least that version to accept it. Writes go to that
- * release's REST version, so `--api-version` can't be lower: the file would have to be read lower.
- */
-async function checkVersion(
-  client: TableauClient,
-  bundle: Bundle,
-  apiVersion: string | undefined,
-  debug: DebugLog
-): Promise<AnalyticsVersion> {
-  const bundleVersion = parseAnalyticsVersion(bundle.exportedAtVersion);
-  if (apiVersion && parseApiVersion(apiVersion) < bundleVersion.major) {
-    throw messages.createError(
-      'error.ApiVersionBelowFile',
-      [apiVersion, formatAnalyticsVersion(bundleVersion)],
-      [apiVersionFor(bundleVersion), apiVersion]
-    );
-  }
-  const targetVersion = await client.getAnalyticsVersion();
-  debug(
-    `File version ${formatAnalyticsVersion(bundleVersion)}, target org version ${formatAnalyticsVersion(targetVersion)}`
-  );
-  if (compareAnalyticsVersions(bundleVersion, targetVersion) > 0) {
-    throw messages.createError('error.TargetVersionTooLow', [
-      formatAnalyticsVersion(bundleVersion),
-      formatAnalyticsVersion(targetVersion),
-    ]);
-  }
-  return bundleVersion;
-}
-
-/** Finds the target-org id of every dependency, failing with the full list of anything missing. */
-async function resolveDependencies(
-  client: TableauClient,
-  assets: BundleAsset[],
-  debug: DebugLog
-): Promise<Map<string, string>> {
-  // Semantic models and visualizations shipped in the same file get their ids when they are saved.
-  const ids = new Map<string, string>();
-  const missing: Dependency[] = [];
-  await Promise.all(
-    externalDependencies(assets).map(async (dep) => {
-      const found =
-        dep.type === 'SemanticModel'
-          ? await client.findSemanticModel(dep.name)
-          : await client.findAsset('Visualization', dep.name);
-      if (typeof found?.id === 'string') {
-        ids.set(key(dep.type, dep.name), found.id);
-        debug(`Dependency ${dep.type} ${dep.name}: found in the target (${found.id})`);
-      } else {
-        missing.push(dep);
-        debug(`Dependency ${dep.type} ${dep.name}: missing from the target`);
-      }
-    })
-  );
-
-  if (missing.length > 0) {
-    const list = missing.map((d) => `  - ${d.type} ${d.name}`).join('\n');
-    throw messages.createError('error.MissingDependencies', [list]);
-  }
-  return ids;
-}
-
-/**
- * Finds the target-org id of every asset the workspace only references, failing with the full list of any that
- * is missing (or that the user can't see). One that an asset of the file depends on is left to resolveDependencies,
- * which already checks it and lists it; a run shows one kind of error at a time.
- */
-async function checkReferenced(
-  client: TableauClient,
-  bundle: Bundle,
-  assets: BundleAsset[],
-  debug: DebugLog
-): Promise<Map<string, string>> {
-  const ids = new Map<string, string>();
-  const dependencies = new Set(externalDependencies(assets).map((d) => key(d.type, d.name)));
-  const inFile = new Set(assets.map((a) => key(a.type, a.name)));
-  const toCheck = (bundle.workspace?.referenced ?? []).filter(
-    (ref) => !dependencies.has(key(ref.type, ref.name)) && !inFile.has(key(ref.type, ref.name))
-  );
-  const missing: AssetRef[] = [];
-  await Promise.all(
-    toCheck.map(async (ref) => {
-      let found: Json | undefined;
-      try {
-        found =
-          ref.type === 'SemanticModel'
-            ? await client.findSemanticModel(ref.name)
-            : await client.findAsset(ref.type, ref.name);
-      } catch (e) {
-        if (!isAccessDenied(e)) {
-          throw e;
-        }
-        // Can't see it: as good as missing.
-        debug(`Referenced ${ref.type} ${ref.name}: no access (${describeError(e)})`);
-      }
-      if (typeof found?.id === 'string') {
-        ids.set(key(ref.type, ref.name), found.id);
-        debug(`Referenced ${ref.type} ${ref.name}: found in the target (${found.id})`);
-      } else {
-        missing.push(ref);
-        debug(`Referenced ${ref.type} ${ref.name}: missing from the target`);
-      }
-    })
-  );
-  if (missing.length > 0) {
-    // In the file's order, whatever order the lookups finished in.
-    const order = new Map(toCheck.map((r, i) => [key(r.type, r.name), i]));
-    const list = missing
-      .sort((a, b) => (order.get(key(a.type, a.name)) ?? 0) - (order.get(key(b.type, b.name)) ?? 0))
-      .map((r) => `  - ${r.type} ${r.name}`)
-      .join('\n');
-    throw messages.createError('error.MissingReferencedAssets', [list]);
-  }
-  return ids;
-}
-
-/**
- * Fails, listing them all, if a Data 360 table the file's semantic models read is missing from the target.
- * A table the user can't read is only warned about: some users who may save a model can't read DLO
- * metadata (the lookup answers INTERNAL_ERROR), and the save itself still checks. Any other failure stops
- * the import.
- */
-async function checkDataObjects(
-  client: TableauClient,
-  assets: BundleAsset[],
-  log: (message: string) => void,
-  debug: DebugLog
-): Promise<void> {
-  const tables = new Map<string, DataObjectRef>();
-  for (const asset of assets) {
-    if (asset.type === 'SemanticModel') {
-      semanticModelDataObjects(asset.definition).forEach((t) => tables.set(key(t.type, t.name), t));
+async function findWorkspace(client: TableauClient, name: string): Promise<Record<string, unknown> | undefined> {
+  try {
+    return await client.findWorkspace(name);
+  } catch (e) {
+    if (isAccessDenied(e)) {
+      throw messages.createError('error.WorkspaceAccessDenied', [name], [], toError(e));
     }
+    throw e;
   }
-  const missing: DataObjectRef[] = [];
-  const unchecked: DataObjectRef[] = [];
-  await Promise.all(
-    [...tables.values()].map(async (table) => {
-      try {
-        const found = Boolean(await client.findDataObject(table.type, table.name));
-        debug(`${DATA_OBJECT_LABEL[table.type]} ${table.name}: ${found ? 'found' : 'missing'}`);
-        if (!found) {
-          missing.push(table);
-        }
-      } catch (e) {
-        debug(`${DATA_OBJECT_LABEL[table.type]} ${table.name}: lookup failed: ${describeError(e)}`);
-        if (!isAccessDenied(e) && errorCodeOf(e) !== 'INTERNAL_ERROR') {
-          throw messages.createError(
-            'error.DataObjectLookupFailed',
-            [DATA_OBJECT_LABEL[table.type], table.name],
-            [],
-            toError(e)
-          );
-        }
-        unchecked.push(table);
-      }
-    })
+}
+
+function isAccessDenied(e: unknown): boolean {
+  if (e === null || typeof e !== 'object') {
+    return false;
+  }
+  const err = e as { errorCode?: string; name?: string; message?: string };
+  return /access denied|access_denied|insufficient_access|forbidden|don't have access|lacks the required/i.test(
+    [err.errorCode, err.name, err.message].filter(Boolean).join(' ')
   );
-
-  const list = (refs: DataObjectRef[]): string =>
-    refs.map((t) => `  - ${DATA_OBJECT_LABEL[t.type]} ${t.name}`).join('\n');
-  if (unchecked.length > 0) {
-    log(
-      `Warning: couldn't check these Data 360 tables in the target org (you may not have read access):\n${list(
-        unchecked
-      )}`
-    );
-  }
-  if (missing.length > 0) {
-    throw messages.createError('error.MissingDataObjects', [list(missing)]);
-  }
 }
 
-/**
- * A model outside the default dataspace carries the dataspace prefix in its API name
- * ({namespace}__{prefix}_{name}), and the names of the DMOs it reads carry it too. Names aren't rewritten,
- * so the target org needs a dataspace with the same name and the same prefix.
- */
-async function checkDataspaces(client: TableauClient, assets: BundleAsset[], debug: DebugLog): Promise<void> {
-  const byDataspace = new Map<string, string[]>();
-  for (const asset of assets) {
-    const dataspace: unknown = asset.definition.dataspace;
-    if (asset.type === 'SemanticModel' && typeof dataspace === 'string' && dataspace && dataspace !== 'default') {
-      byDataspace.set(dataspace, [...(byDataspace.get(dataspace) ?? []), asset.name]);
-    }
-  }
-  const problems = await Promise.all(
-    [...byDataspace].map(async ([dataspace, models]) => {
-      const found = await client.findDataSpace(dataspace);
-      if (!found) {
-        debug(`Dataspace ${dataspace}: not found`);
-        return `  - Dataspace ${dataspace} doesn't exist (used by ${models.join(', ')})`;
-      }
-      const prefix = typeof found.prefix === 'string' ? found.prefix : '';
-      debug(`Dataspace ${dataspace}: found, prefix "${prefix}"`);
-      // The prefix follows the namespace, if any: {namespace}__{prefix}_{name}.
-      const misnamed = models.filter((name) => !name.replace(/^.*__/, '').startsWith(`${prefix}_`));
-      return prefix && misnamed.length > 0
-        ? `  - Dataspace ${dataspace} has prefix "${prefix}", which doesn't match ${misnamed.join(', ')}`
-        : undefined;
-    })
-  );
-  const list = problems.filter(Boolean).join('\n');
-  if (list) {
-    throw messages.createError('error.DataspaceMismatch', [list]);
-  }
-}
-
-const DATA_OBJECT_LABEL: Record<DataObjectRef['type'], string> = { Dlo: 'DLO', Dmo: 'DMO', Cio: 'Calculated insight' };
-
-/**
- * The asset with a definition free of what belongs to the source org (ids, dates, its workspace), for every
- * type: a semantic model's payload carries the source org's id and lastModifiedDate too.
- */
-function withoutSourceFields(asset: BundleAsset): BundleAsset {
-  return { ...asset, definition: stripSourceFields(asset.type, asset.definition) };
-}
-
-/** Points the definition's references at target-org records. Returns a copy. */
-export function remap(asset: BundleAsset, ids: Map<string, string>, workspace: Json): Json {
-  const body: Json = structuredClone(asset.definition);
-  const idOf = (type: Dependency['type'], name: string): string | undefined => ids.get(key(type, name));
-
-  if (asset.type === 'SemanticModel') {
-    // Base models are referenced by API name, so only the workspace changes.
-    body.workspaceId = workspace.id;
-    return body;
-  }
-
-  if (asset.type === 'Visualization') {
-    body.workspace = { id: workspace.id, name: workspace.name };
-    if (body.dataSource?.name) {
-      body.dataSource.id = idOf('SemanticModel', body.dataSource.name);
-    }
-    return body;
-  }
-
-  body.workspaceIdOrApiName = workspace.name;
-  for (const widget of Object.values((body.widgets ?? {}) as Record<string, Json>)) {
-    const kind = widgetSourceType(widget);
-    if (kind && widget.source?.name) {
-      widget.source.id = idOf(kind, widget.source.name);
-    }
-    for (const token of Object.values((widget.dynamicTokens ?? {}) as Record<string, Json>)) {
-      if (token.source?.name) {
-        token.source.id = idOf('SemanticModel', token.source.name);
-      }
-    }
-  }
-  return body;
-}
-
-/** The target-org ids a remapped body points at, e.g. `workspace 1Ab..., dataSource Sales_SDM 0Fx...`. */
-function describeReferences(asset: BundleAsset, body: Json): string {
-  if (asset.type === 'SemanticModel') {
-    return `workspaceId ${String(body.workspaceId)}`;
-  }
-  if (asset.type === 'Visualization') {
-    return `workspace ${String(body.workspace?.id)}, dataSource ${String(body.dataSource?.name)} ${String(
-      body.dataSource?.id
-    )}`;
-  }
-  const refs = Object.entries((body.widgets ?? {}) as Record<string, Json>).flatMap(([name, widget]) => [
-    ...(widget.source?.id ? [`widget ${name} -> ${String(widget.source.name)} ${String(widget.source.id)}`] : []),
-    ...Object.entries((widget.dynamicTokens ?? {}) as Record<string, Json>)
-      .filter(([, token]) => token.source?.id)
-      .map(
-        ([tokenName, token]) => `token ${name}.${tokenName} -> ${String(token.source.name)} ${String(token.source.id)}`
-      ),
-  ]);
-  return [`workspace ${String(body.workspaceIdOrApiName)}`, ...refs].join(', ');
-}
-
-/** API names are unique ignoring case on the server, and a payload may spell one differently from the manifest. */
-function key(type: string, name: string): string {
-  return `${type}:${name.toLowerCase()}`;
-}
-
-/**
- * What a dashboard widget's `source` points at. Keyed on the widget type (lowercase in the API, e.g.
- * "visualization") because the input form of a source is just {id, name}.
- */
-function widgetSourceType(widget: Json): Dependency['type'] | undefined {
-  switch (String(widget.type).toLowerCase()) {
-    case 'visualization':
-      return 'Visualization';
-    case 'filter':
-    case 'parameter':
-      return 'SemanticModel';
-    default:
-      return undefined;
-  }
+/** Keeps a non-Error rejection (a string, a plain object) as the cause instead of dropping it. */
+function toError(e: unknown): Error {
+  return e instanceof Error ? e : new Error(typeof e === 'string' ? e : JSON.stringify(e) ?? String(e));
 }

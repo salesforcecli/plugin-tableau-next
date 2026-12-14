@@ -28,7 +28,6 @@ import {
   zipPath,
 } from '../../src/shared/exportZip.js';
 import { externalDependencies, importOrder } from '../../src/shared/bundle.js';
-import { remap } from '../../src/shared/importer.js';
 import { checkExportZip } from '../../src/shared/metadataExport.js';
 import { buildServerZip, ZipAssetSpec, ZipOptions } from './zipFixture.js';
 
@@ -560,24 +559,6 @@ describe('a zip from the metadata-export API', () => {
       'Dashboard Export_Dash',
     ]);
     expect(externalDependencies(bundle.assets)).to.deep.equal([]);
-  });
-
-  it('remaps to target ids by name: the payloads carry no source ids', async () => {
-    const assets = importOrder(bundleFromExportZip(await read()).assets);
-    const ids = new Map([
-      ['SemanticModel:new_semantic_model_816', '2SMtgt'],
-      ['Visualization:demo_viz', '1AKa'],
-      ['Visualization:demo_viz2', '1AKb'],
-    ]);
-    const workspace = { id: '1Dytgt', name: 'Tgt_WS' };
-    const body = (name: string): any => remap(assets.find((a) => a.name === name)!, ids, workspace); // eslint-disable-line @typescript-eslint/no-explicit-any
-
-    expect(body('New_Semantic_Model_816').workspaceId).to.equal('1Dytgt');
-    expect(body('demo_Viz').workspace).to.deep.equal(workspace);
-    expect(body('demo_Viz').dataSource).to.deep.include({ name: 'New_Semantic_Model_816', id: '2SMtgt' });
-    expect(body('demo_Dash').workspaceIdOrApiName).to.equal('Tgt_WS');
-    expect(body('demo_Dash').widgets.visualization_1.source).to.deep.equal({ name: 'demo_Viz', id: '1AKa' });
-    expect(body('demo_Dash').widgets.visualization_2.source).to.deep.equal({ name: 'demo_Viz2', id: '1AKb' });
   });
 });
 

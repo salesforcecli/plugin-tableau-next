@@ -27,12 +27,12 @@ export const BUNDLE_FORMAT_VERSION = 1;
 /** The assets served by the /tableau Connect resources. */
 export type TableauAssetType = 'Visualization' | 'Dashboard';
 
-export type AssetType = 'SemanticModel' | TableauAssetType;
+export type AssetType = 'SemanticModel' | 'DataApp' | TableauAssetType;
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
 const messages = Messages.loadMessages('@salesforce/plugin-tableau-next', 'shared');
 
-const ASSET_TYPES: readonly unknown[] = ['SemanticModel', 'Visualization', 'Dashboard'];
+const ASSET_TYPES: readonly unknown[] = ['SemanticModel', 'Visualization', 'Dashboard', 'DataApp'];
 
 /** An asset by type and API name. */
 export type AssetRef = { type: AssetType; name: string };
@@ -225,11 +225,11 @@ export function requiredInTarget(bundle: Pick<Bundle, 'assets' | 'workspace'>): 
 }
 
 /**
- * Semantic models, then visualizations, then dashboards, so whatever an asset points at is saved before it.
+ * Semantic models, then visualizations, dashboards and Data Apps, so whatever an asset points at is saved before it.
  * An extension model comes after the base models it extends, when they are in the same file.
  */
 export function importOrder(assets: BundleAsset[]): BundleAsset[] {
-  const rank: Record<AssetType, number> = { SemanticModel: 0, Visualization: 1, Dashboard: 2 };
+  const rank: Record<AssetType, number> = { SemanticModel: 0, Visualization: 1, Dashboard: 2, DataApp: 3 };
   const sorted = [...assets].sort((a, b) => rank[a.type] - rank[b.type]);
   const models = sorted.filter((a) => a.type === 'SemanticModel');
   return [...modelsBaseFirst(models), ...sorted.filter((a) => a.type !== 'SemanticModel')];

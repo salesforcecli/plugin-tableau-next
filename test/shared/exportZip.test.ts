@@ -80,6 +80,7 @@ describe('exportZip', () => {
       expect(zipPath('Dashboard', 'D')).to.equal('dashboards/D/');
       expect(zipPath('Visualization', 'V')).to.equal('visualizations/V/');
       expect(zipPath('SemanticModel', 'M')).to.equal('semanticModels/M/');
+      expect(zipPath('DataApp', 'A')).to.equal('dataApps/A/');
     });
   });
 
@@ -578,6 +579,34 @@ describe('a zip from the metadata-export API', () => {
     expect(body('demo_Dash').workspaceIdOrApiName).to.equal('Tgt_WS');
     expect(body('demo_Dash').widgets.visualization_1.source).to.deep.equal({ name: 'demo_Viz', id: '1AKa' });
     expect(body('demo_Dash').widgets.visualization_2.source).to.deep.equal({ name: 'demo_Viz2', id: '1AKb' });
+  });
+});
+
+describe('bundleFromExportZip: Data Apps', () => {
+  it('reads a Data App with its semantic model dependencies and no source workspace', async () => {
+    const payload = { name: 'App', label: 'App', packs: [], files: { 'src/main.tsx': 'x' } };
+    const bytes = await buildServerZip([
+      {
+        type: 'DataApp',
+        apiName: 'App',
+        deps: [
+          ['SemanticModel', 'Sales_SDM'],
+          ['Workspace', 'WS'],
+        ],
+        payload,
+      },
+    ]);
+    const bundle = bundleFromExportZip(await readExportZip(bytes));
+
+    expect(bundle.assets).to.deep.equal([
+      {
+        type: 'DataApp',
+        name: 'App',
+        label: 'App label',
+        dependencies: [{ type: 'SemanticModel', name: 'Sales_SDM' }],
+        definition: payload,
+      },
+    ]);
   });
 });
 

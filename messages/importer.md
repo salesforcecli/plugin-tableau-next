@@ -119,15 +119,6 @@ Sending the file to the target org
 
 Import job %s (%s): %s of %s asset(s) done
 
-# error.TargetReleaseTooOld
-
-Target org %s is at release %s. Import needs release %s or later, with the Tableau Next metadata import API enabled.
-
-# error.TargetReleaseTooOld.actions
-
-- Import into an org on release 264.17 or later.
-- To import into an older org, install the previous major version of this plugin: sf plugins install @salesforce/plugin-tableau-next@1
-
 # error.ApiVersionTooLow
 
 --api-version %s is too low for import. The metadata import API needs %s or later.

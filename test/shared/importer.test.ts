@@ -146,13 +146,11 @@ describe('importBundle', () => {
   });
 
   describe('checks before sending', () => {
-    it('refuses a target below 264.17, naming the release and the previous major version', async () => {
-      client.getAnalyticsVersion.resolves({ major: 68, patch: 16 });
-      const e = await failure(bundle([viz]));
-      expect(e.name).to.equal('TargetReleaseTooOldError');
-      expect(e.message).to.include('264.16').and.include('264.17');
-      expect(e.actions?.join('\n')).to.include('sf plugins install @salesforce/plugin-tableau-next@1');
-      expect(client.startMetadataImport.called).to.equal(false);
+    it("doesn't check the target's patch: a dev org reports only its release, and the API checks the rest", async () => {
+      client.getAnalyticsVersion.resolves({ major: 68, patch: 0 });
+      client.getMetadataImport.resolves(job('Succeeded', [ok(viz)]));
+      await importBundle(client, bundle([viz], '68.00'), options);
+      expect(client.startMetadataImport.calledOnce).to.equal(true);
     });
 
     it('refuses an --api-version below the first release with the API', async () => {

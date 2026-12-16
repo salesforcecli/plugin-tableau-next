@@ -37,7 +37,6 @@ import {
   formatAnalyticsVersion,
   parseAnalyticsVersion,
   parseApiVersion,
-  releaseNameFor,
 } from './version.js';
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
@@ -161,11 +160,6 @@ function checkLimits(zip: Buffer, assetCount: number): void {
   }
 }
 
-/** `264.17` for analytics version 68.17: the name the release goes by, and its patch. */
-function releaseLabel(version: AnalyticsVersion): string {
-  return `${releaseNameFor(version)}.${version.patch}`;
-}
-
 /**
  * Checks what decides whether the API can take the file, and returns the version the calls are made at: the
  * target's, capped by --api-version.
@@ -194,13 +188,8 @@ async function checkVersions(
   }
   const target = await client.getAnalyticsVersion();
   debug(`File version ${formatAnalyticsVersion(fileVersion)}, target org version ${formatAnalyticsVersion(target)}`);
-  if (compareAnalyticsVersions(target, FIRST_IMPORT_VERSION) < 0) {
-    throw createNamedError(messages, 'error.TargetReleaseTooOld', 'TargetReleaseTooOldError', [
-      client.username,
-      releaseLabel(target),
-      releaseLabel(FIRST_IMPORT_VERSION),
-    ]);
-  }
+  // The target's patch isn't checked against the first release with the API: a dev org reports only its release
+  // ("264"), which reads as patch 0. The API refuses a target without it, and the error says so (see importError).
   if (compareAnalyticsVersions(fileVersion, target) > 0) {
     throw messages.createError('error.TargetVersionTooLow', [
       formatAnalyticsVersion(fileVersion),

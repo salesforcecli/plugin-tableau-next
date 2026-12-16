@@ -39,7 +39,10 @@ export const IMPORT_LIMITS = {
   maxAssets: 200,
 };
 
-/** The first release with the metadata-import API: 264.17, analytics version 68.17. */
+/**
+ * The first release with the metadata-import API: 264.17, analytics version 68.17. The plugin checks only the
+ * major (an `--api-version` below it); the patch is the server's to check, as the target may not report it.
+ */
 export const FIRST_IMPORT_VERSION = { major: 68, patch: 17 };
 
 export type ConflictMode = 'CreateOnly' | 'Upsert';

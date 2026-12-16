@@ -127,14 +127,6 @@ Import job %s (%s): %s of %s asset(s) done
 
 - Pass --api-version %s or later, or leave it out.
 
-# error.ImportFileTooLarge
-
-The file is too large to import: %s. The import API accepts at most %s MB and %s assets.
-
-# error.ImportFileTooLarge.actions
-
-- Export fewer assets, for example one dashboard without --with-dependencies, and import them in several steps.
-
 # error.ImportBusy
 
 The target org is still running another import for you. Waited %s seconds for it to finish.

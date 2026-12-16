@@ -188,19 +188,6 @@ describe('importBundle', () => {
       client.findWorkspace.rejects(Object.assign(new Error('nope'), { errorCode: 'INSUFFICIENT_ACCESS' }));
       expect((await failure(bundle([viz]))).name).to.equal('WorkspaceAccessDeniedError');
     });
-
-    it('refuses a file with more than 200 assets, before any call', async () => {
-      const many = Array.from({ length: 201 }, (_, i) => ({ ...viz, name: `Viz_${i}` }));
-      const e = await failure(bundle(many));
-      expect(e.name).to.equal('ImportFileTooLargeError');
-      expect(e.message).to.include('201 assets');
-      expect(client.getAnalyticsVersion.called).to.equal(false);
-    });
-
-    it('refuses a zip over 10 MB', async () => {
-      const e = await failure(bundle([viz]), { ...options, zip: Buffer.alloc(10 * 1024 * 1024 + 1) });
-      expect(e.name).to.equal('ImportFileTooLargeError');
-    });
   });
 
   describe('the job', () => {

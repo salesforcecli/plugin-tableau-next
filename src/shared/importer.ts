@@ -20,7 +20,6 @@ import { createNamedError } from './errors.js';
 import { decodeHtmlEntities } from './convert.js';
 import {
   FIRST_IMPORT_VERSION,
-  IMPORT_LIMITS,
   ImportApiError,
   ImportJob,
   ImportJobAsset,
@@ -115,8 +114,6 @@ export async function importBundle(
       bundle.source ? ` from org ${bundle.source.orgId}` : ''
     }`
   );
-  const { zip } = options;
-  checkLimits(zip, assets.length);
 
   const target = await checkVersions(client, bundle, options.apiVersion, debug);
   const workspace = await findWorkspace(client, options.destinationWorkspace);
@@ -136,28 +133,11 @@ export async function importBundle(
     validateOnly: options.dryRun,
   };
   options.progress?.(messages.getMessage('progress.starting'));
-  const started = await startJob(client, zip, request, target, client.username, timing, debug);
+  const started = await startJob(client, options.zip, request, target, client.username, timing, debug);
   debug(`Import job ${started.jobId} started (${started.status})`);
   const job = await waitForJob(client, started, target, options, timing, debug);
   debug(`Import job ${job.jobId} ended: ${job.status}`);
   return jobResults(job, assets, options, bundle.workspace?.referenced ?? []);
-}
-
-/** The server's limits, so a file over one fails here with the number rather than as a 400 from the server. */
-function checkLimits(zip: Buffer, assetCount: number): void {
-  const mb = (bytes: number): string => (bytes / (1024 * 1024)).toFixed(1);
-  const tooLarge = (problem: string): SfError =>
-    createNamedError(messages, 'error.ImportFileTooLarge', 'ImportFileTooLargeError', [
-      problem,
-      mb(IMPORT_LIMITS.maxCompressedBytes),
-      IMPORT_LIMITS.maxAssets,
-    ]);
-  if (assetCount > IMPORT_LIMITS.maxAssets) {
-    throw tooLarge(`it has ${assetCount} assets`);
-  }
-  if (zip.length > IMPORT_LIMITS.maxCompressedBytes) {
-    throw tooLarge(`it is ${mb(zip.length)} MB`);
-  }
 }
 
 /**
@@ -381,30 +361,33 @@ function failureError(
   what: string,
   job: ImportJob
 ): SfError {
-  if (code === 'assetexists') {
-    return messages.createError('error.AssetsExist', [workspace, listAssets(same)]);
-  } else if (code === 'assetinotherworkspace') {
-    return messages.createError('error.AssetInOtherWorkspace', [workspace, listAssets(same)]);
-  } else if (code === 'missingdependencies') {
-    return messages.createError('error.MissingDependencies', [listAssets(same)]);
-  } else if (code === 'missingdataobjects') {
-    return messages.createError('error.MissingDataObjects', [listDataObjects(same, false)]);
-  } else if (code === 'dataspacemismatch') {
-    return messages.createError('error.DataspaceMismatch', [listDataObjects(same, true)]);
-  } else if (code.includes('referenced')) {
-    return messages.createError('error.MissingReferencedAssets', [listAssets(same)]);
-  } else if (code === 'accessdenied') {
-    return createNamedError(
-      messages,
-      first?.type === 'SemanticModel' ? 'error.SemanticModelAccessDenied' : 'error.AccessDenied',
-      'AccessDeniedError',
-      [what, first ? reasonOf(first) : '', '']
-    );
-  } else {
-    const reason = first
-      ? reasonOf(first) || (first.errorCode ?? '') || 'unknown error'
-      : decodeHtmlEntities(job.message ?? 'unknown error');
-    return messages.createError('error.ImportFailed', [what, reason.replace(/\.$/, ''), '']);
+  switch (code) {
+    case 'assetexists':
+      return messages.createError('error.AssetsExist', [workspace, listAssets(same)]);
+    case 'assetinotherworkspace':
+      return messages.createError('error.AssetInOtherWorkspace', [workspace, listAssets(same)]);
+    case 'missingdependencies':
+      return messages.createError('error.MissingDependencies', [listAssets(same)]);
+    case 'missingdataobjects':
+      return messages.createError('error.MissingDataObjects', [listDataObjects(same, false)]);
+    case 'dataspacemismatch':
+      return messages.createError('error.DataspaceMismatch', [listDataObjects(same, true)]);
+    case 'accessdenied':
+      return createNamedError(
+        messages,
+        first?.type === 'SemanticModel' ? 'error.SemanticModelAccessDenied' : 'error.AccessDenied',
+        'AccessDeniedError',
+        [what, first ? reasonOf(first) : '', '']
+      );
+    default: {
+      if (code.includes('referenced')) {
+        return messages.createError('error.MissingReferencedAssets', [listAssets(same)]);
+      }
+      const reason = first
+        ? reasonOf(first) || (first.errorCode ?? '') || 'unknown error'
+        : decodeHtmlEntities(job.message ?? 'unknown error');
+      return messages.createError('error.ImportFailed', [what, reason.replace(/\.$/, ''), '']);
+    }
   }
 }
 

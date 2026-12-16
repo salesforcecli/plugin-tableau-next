@@ -31,15 +31,6 @@ const messages = Messages.loadMessages('@salesforce/plugin-tableau-next', 'impor
  */
 
 /**
- * The server's limits that the plugin checks before sending, because they cost nothing to check and spare an upload.
- * The server checks all of its limits (also unzipped size and entries), so the plugin doesn't repeat those.
- */
-export const IMPORT_LIMITS = {
-  maxCompressedBytes: 10 * 1024 * 1024,
-  maxAssets: 200,
-};
-
-/**
  * The first release with the metadata-import API: 264.17, analytics version 68.17. The plugin checks only the
  * major (an `--api-version` below it); the patch is the server's to check, as the target may not report it.
  */

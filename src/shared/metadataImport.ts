@@ -115,9 +115,10 @@ const TABLEAU_NOT_ENABLED = 'orgHasTableauEnabled';
 
 /**
  * Turns a rejected import call into an error that says what failed and what to do next. `org` names the
- * target org in the message. Anything that isn't an ImportApiError is returned as it is.
+ * target org in the message. Anything that isn't an ImportApiError is returned as it is. `starting` is true for
+ * the call that creates the job: there is no job to be missing yet, so a RESOURCE_NOT_FOUND means the API isn't served.
  */
-export function importError(e: unknown, org: string): unknown {
+export function importError(e: unknown, org: string, starting = false): unknown {
   if (!(e instanceof ImportApiError)) {
     return e;
   }
@@ -129,9 +130,9 @@ export function importError(e: unknown, org: string): unknown {
       // No such endpoint: the org is older than 264.
       return createNamedError(messages, 'error.ImportApiMissing', 'TargetReleaseTooOldError', [org], e);
     case 'RESOURCE_NOT_FOUND':
-      return message === GATE_CLOSED_MESSAGE
+      return starting || message === GATE_CLOSED_MESSAGE
         ? messages.createError('error.ImportNotEnabled', [org], [], e)
-        : messages.createError('error.ImportJobNotFound', [message], [], e);
+        : messages.createError('error.ImportJobNotFound', [message.replace(/\.+$/, '')], [], e);
     case 'NOT_IMPLEMENTED':
       return messages.createError('error.ImportNotImplemented', [message], [], e);
     case 'INVALID_INPUT':

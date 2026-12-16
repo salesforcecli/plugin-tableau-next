@@ -40,6 +40,20 @@ describe('metadataImport', () => {
       expect(name('RESOURCE_NOT_FOUND', 'Job JOB1 not found')).to.equal('ImportJobNotFoundError');
     });
 
+    it('treats RESOURCE_NOT_FOUND on the call that starts the job as a closed gate, whatever the message', () => {
+      const e = importError(
+        new ImportApiError('RESOURCE_NOT_FOUND', 'The requested resource does not exist.'),
+        'org',
+        true
+      ) as SfError;
+      expect(e.name).to.equal('ImportNotEnabledError');
+    });
+
+    it('does not repeat the full stop of the server message when a job is missing', () => {
+      const e = importError(new ImportApiError('RESOURCE_NOT_FOUND', 'Job JOB1 not found.'), 'org') as SfError;
+      expect(e.message).to.equal("The import job wasn't found: Job JOB1 not found.");
+    });
+
     it('names a missing endpoint as an org that is too old', () => {
       expect(name('NOT_FOUND', 'The requested resource does not exist')).to.equal('TargetReleaseTooOldError');
     });

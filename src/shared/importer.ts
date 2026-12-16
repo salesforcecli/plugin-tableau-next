@@ -228,7 +228,7 @@ async function startJob(
       return await client.startMetadataImport(zip, request, version);
     } catch (e) {
       if (!(e instanceof ImportApiError) || !e.isBusy) {
-        throw importError(e, org);
+        throw importError(e, org, true);
       }
       if (timing.now() >= deadline) {
         throw messages.createError('error.ImportBusy', [Math.round(timing.busyTimeoutMs / 1000)], [], e);

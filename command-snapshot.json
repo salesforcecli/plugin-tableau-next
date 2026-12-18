@@ -8,7 +8,6 @@
       "api-version",
       "dashboard",
       "flags-dir",
-      "include-tags",
       "json",
       "output-dir",
       "semantic-model",
@@ -28,7 +27,6 @@
     "flagChars": ["f", "o"],
     "flags": [
       "api-version",
-      "apply-tags",
       "destination-workspace",
       "dry-run",
       "file",

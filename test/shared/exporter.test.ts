@@ -183,16 +183,6 @@ describe('exportAssets', () => {
     expect(client.getAnalyticsVersion.called).to.be.false;
   });
 
-  it('asks the server for tags only with --include-tags', async () => {
-    serve([{ type: 'Dashboard', apiName: 'Dash' }]);
-    await exportOne(client, 'Dashboard', 'Dash', at68, {});
-    expect(client.exportMetadata.firstCall.args[0]).to.not.have.property('includeTags');
-    client.exportMetadata.resetHistory();
-    serve([{ type: 'Dashboard', apiName: 'Dash' }]);
-    await exportOne(client, 'Dashboard', 'Dash', at68, { withTags: true });
-    expect(client.exportMetadata.firstCall.args[0].includeTags).to.equal(true);
-  });
-
   it('with --with-dependencies asks the server for them in the same call and writes import order', async () => {
     serve([
       {

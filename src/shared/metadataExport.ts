@@ -52,8 +52,6 @@ export const ASSET_USAGE = { Created: 'Created', Referenced: 'Referenced' } as c
 export type ExportRequest = {
   targetVersion?: string;
   includeDependencies?: boolean;
-  /** Put each asset's tags in its metadata.json. Sent only when asked for, as an older server rejects a field it doesn't know. */
-  includeTags?: boolean;
   assets: Array<{ apiName: string; type: ExportAssetType }>;
 };
 

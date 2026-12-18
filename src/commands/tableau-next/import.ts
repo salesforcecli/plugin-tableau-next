@@ -50,7 +50,6 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
     }),
     'dry-run': Flags.boolean({ summary: messages.getMessage('flags.dry-run.summary'), default: false }),
     overwrite: Flags.boolean({ summary: messages.getMessage('flags.overwrite.summary'), default: false }),
-    'apply-tags': Flags.boolean({ summary: messages.getMessage('flags.apply-tags.summary'), default: false }),
   };
 
   public async run(): Promise<TableauNextImportResult> {
@@ -68,7 +67,6 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
       dryRun: flags['dry-run'],
       apiVersion: flags['api-version'],
       overwrite: flags.overwrite,
-      applyTags: flags['apply-tags'],
       zip: bytes,
       onJob: (id) => {
         jobId = id;

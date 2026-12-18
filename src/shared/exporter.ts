@@ -51,19 +51,12 @@ export type ExportResult = {
   requested: BundleAsset[];
 };
 
-/** `includeTags` goes in the request only when asked for, as an older server rejects a field it doesn't know. */
-function tagsRequest(options: ExportOptions): { includeTags?: true } {
-  return options.withTags ? { includeTags: true } : {};
-}
-
 /** An asset to export, by type and API name. */
 export type ExportTarget = { type: ExportAssetType; apiName: string };
 
 export type ExportOptions = {
   /** Also export what the asset depends on (recursively), into the same file. */
   withDependencies?: boolean;
-  /** Also export each asset's tags (`--include-tags`). */
-  withTags?: boolean;
   /** `--api-version`: caps both the version read at and the REST version of the export call. */
   apiVersion?: string;
   debug?: DebugLog;
@@ -138,7 +131,6 @@ export async function exportAssets(
   const request: ExportRequest = {
     targetVersion: formatAnalyticsVersion(version),
     includeDependencies: isWorkspace || Boolean(options.withDependencies),
-    ...tagsRequest(options),
     assets: assets.map(({ apiName, type }) => ({ apiName, type })),
   };
   debug(

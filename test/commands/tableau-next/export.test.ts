@@ -104,15 +104,6 @@ describe('tableau-next export', () => {
     });
   });
 
-  it('sends includeTags with --include-tags and leaves it out otherwise', async () => {
-    await run('--visualization', 'Sales_By_Category', '--target-version', '68.05');
-    expect(exportMetadata.firstCall.args[0]).to.not.have.property('includeTags');
-    exportMetadata.resetHistory();
-    serve([{ type: 'Visualization', apiName: 'Sales_By_Category' }]);
-    await run('--visualization', 'Sales_By_Category', '--target-version', '68.05', '--include-tags');
-    expect(exportMetadata.firstCall.args[0].includeTags).to.equal(true);
-  });
-
   it('never replaces an existing file: a second export in the same second gets a numbered name', async () => {
     const first = await run('--visualization', 'Sales_By_Category', '--target-version', '68.05');
     const firstZip = served;

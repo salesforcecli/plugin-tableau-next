@@ -134,7 +134,6 @@ export class TableauClient {
       field('targetWorkspaceIdOrApiName', options.targetWorkspaceIdOrApiName),
       field('conflictMode', options.conflictMode),
       field('validateOnly', String(options.validateOnly)),
-      ...(options.applyTags ? [field('applyTags', 'true')] : []),
       Buffer.from(`--${boundary}--\r\n`, 'utf8'),
     ]);
     let job: unknown;

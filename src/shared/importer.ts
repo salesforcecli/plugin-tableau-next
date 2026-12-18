@@ -91,6 +91,8 @@ export type ImportOptions = {
   zip: Buffer;
   /** Called with what the import is waiting for, to show the user. */
   progress?: (message: string) => void;
+  /** Called with the id of the metadata-import job as soon as it starts, so the caller can show it whatever the outcome. */
+  onJob?: (jobId: string) => void;
   /** `--api-version`: the REST version of the calls can't be higher than this, and it can't be lower than the file's. */
   apiVersion?: string;
   debug?: DebugLog;
@@ -138,6 +140,7 @@ export async function importBundle(
   options.progress?.(messages.getMessage('progress.starting'));
   const started = await startJob(client, options.zip, request, target, client.username, timing, debug);
   debug(`Import job ${started.jobId} started (${started.status})`);
+  options.onJob?.(started.jobId);
   const job = await waitForJob(client, started, target, options, timing, debug);
   debug(`Import job ${job.jobId} ended: ${job.status}`);
   return jobResults(job, assets, options, bundle.workspace?.referenced ?? []);
@@ -337,7 +340,8 @@ export type UnsavedAsset = {
 export const PARTIAL_SUCCESS_EXIT_CODE = 68;
 
 /** The `data` of a failed import's error, so `--json` callers see what was and wasn't saved. */
-export type ImportFailureData = { saved: AssetResult[]; notSaved: UnsavedAsset[] };
+/** What `error.data` holds on a failed import. `jobId` is the metadata-import job, to look up with GET .../metadata-import/<jobId>. */
+export type ImportFailureData = { saved: AssetResult[]; notSaved: UnsavedAsset[]; jobId: string };
 
 const reasonOf = (a: ImportJobAsset): string =>
   decodeHtmlEntities(a.message ?? '')
@@ -393,7 +397,7 @@ function failureError(
       }
       if (first && !reasonOf(first) && !first.errorCode) {
         // The API failed the asset and said nothing, which it does when the asset exists already, among others.
-        return createNamedError(messages, 'error.ImportFailedNoReason', 'ImportFailedError', [what, job.jobId]);
+        return createNamedError(messages, 'error.ImportFailedNoReason', 'ImportFailedError', [what]);
       }
       const reason = first
         ? reasonOf(first) || (first.errorCode ?? '')
@@ -446,9 +450,11 @@ function jobError(job: ImportJob, assets: BundleAsset[], options: ImportOptions)
   const what = first ? `import ${first.type} "${first.apiName}"` : 'import the assets';
 
   const error = failureError(code, first, same, workspace, what, job);
+  // Every failure names the job, so it can be read as the API reports it.
+  error.message = `${error.message}\n${messages.getMessage('info.jobId', [job.jobId])}`;
 
   if (saved.length === 0) {
-    return error.setData({ saved, notSaved } satisfies ImportFailureData);
+    return error.setData({ saved, notSaved, jobId: job.jobId } satisfies ImportFailureData);
   }
   // Joined here rather than written as one multi-line message: on Windows the messages file is checked out
   // with CRLF line endings, which would end up in the output.
@@ -470,7 +476,7 @@ function jobError(job: ImportJob, assets: BundleAsset[], options: ImportOptions)
   error.message = `${error.message}\n${details}`;
   error.actions = [...(error.actions ?? []), messages.getMessage('partialImport.rerun')];
   error.exitCode = PARTIAL_SUCCESS_EXIT_CODE;
-  return error.setData({ saved, notSaved } satisfies ImportFailureData);
+  return error.setData({ saved, notSaved, jobId: job.jobId } satisfies ImportFailureData);
 }
 
 async function findWorkspace(client: TableauClient, name: string): Promise<Record<string, unknown> | undefined> {

@@ -520,6 +520,15 @@ describe('importBundle', () => {
       expect(e.actions?.join('\n')).to.include('--overwrite').and.to.include('metadata-import/');
     });
 
+    it('every failure names the job and carries its id in the error data', async () => {
+      for (const code of ['AssetExists', 'AccessDenied', 'SomethingNew', '']) {
+        // eslint-disable-next-line no-await-in-loop
+        const e = await run([failed(dashboard, code, 'Boom.')]);
+        expect(e.message, code).to.include('Import job id: JOB1');
+        expect((e.data as { jobId: string }).jobId, code).to.equal('JOB1');
+      }
+    });
+
     it('a failed job with no failed asset uses the job message', async () => {
       client.getMetadataImport.resolves(job('Failed', [], { message: 'The job was cancelled.' }));
       const e = await failure(bundle([dashboard]));
@@ -562,6 +571,7 @@ describe('importBundle', () => {
           { type: 'Visualization', name: 'Sales_By_Category', action: 'create', reason: 'failed' },
           { type: 'Dashboard', name: 'Superstore_Dashboard', action: 'create', reason: 'not-attempted' },
         ],
+        jobId: 'JOB1',
       });
     });
 

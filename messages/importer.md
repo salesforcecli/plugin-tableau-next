@@ -68,14 +68,18 @@ You don't have permission to %s in the target org: %s.%s
 
 Could not %s: %s.%s
 
+# info.jobId
+
+Import job id: %s
+
 # error.ImportFailedNoReason
 
-Could not %s: the import API failed it and gave no reason (job %s).
+Could not %s: the import API failed it and gave no reason.
 
 # error.ImportFailedNoReason.actions
 
 - If the asset already exists in the target org, the API gives no reason for it here. API names are unique across the org, so it may be in another workspace. Import into the workspace that has it, add --overwrite to update it there, or rename it in the source org.
-- To see the job as the API reports it, read GET /services/data/v68.0/app-assets/action/metadata-import/<job id> (the job id is in the message; use the target's version if it isn't 68).
+- To see the job as the API reports it, read GET /services/data/v68.0/app-assets/action/metadata-import/<job id> (the job id is in the error; use the target's version if it isn't 68).
 - If neither applies, report the job id to the owners of the import API.
 
 # error.AssetInOtherWorkspace

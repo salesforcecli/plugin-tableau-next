@@ -89,11 +89,18 @@ describe('tableau-next import', () => {
     return result;
   };
 
+  it('prints the job id on success, and returns it', async () => {
+    const result = await run();
+    expect(result.jobId).to.equal('JOB1');
+    expect(ux.log.args.flat().join('\n')).to.include('Import job id: JOB1');
+  });
+
   it('imports through the API and returns what it did', async () => {
     const result = await run();
 
     expect(result).to.deep.equal({
       dryRun: false,
+      jobId: 'JOB1',
       assets: [{ type: 'Visualization', name: 'Sales_By_Category', action: 'created', id: '1AKnew' }],
     });
     expect(ux.table.calledOnce).to.be.true;
@@ -153,6 +160,7 @@ describe('tableau-next import', () => {
 
     expect(result).to.deep.equal({
       dryRun: true,
+      jobId: 'JOB1',
       assets: [{ type: 'Visualization', name: 'Sales_By_Category', action: 'would-update' }],
     });
   });
@@ -214,6 +222,7 @@ describe('tableau-next import', () => {
       expect((e as SfError).data).to.deep.equal({
         saved: [],
         notSaved: [{ type: 'Visualization', name: 'Sales_By_Category', action: 'create', reason: 'failed' }],
+        jobId: 'JOB1',
       });
       expect((e as SfError).exitCode).to.equal(1);
     }
@@ -246,6 +255,7 @@ describe('tableau-next import', () => {
       data: {
         saved: [{ type: 'Visualization', name: 'Sales_By_Category', action: 'created', id: '1AKnew' }],
         notSaved: [{ type: 'Visualization', name: 'Sales_By_Region', action: 'create', reason: 'failed' }],
+        jobId: 'JOB1',
       },
     });
     process.exitCode = 0;

@@ -23,7 +23,8 @@ import { TableauClient } from '../../shared/tableauClient.js';
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
 const messages = Messages.loadMessages('@salesforce/plugin-tableau-next', 'import');
 
-export type TableauNextImportResult = { dryRun: boolean; assets: AssetResult[] };
+/** `jobId` is the metadata-import job; read it with GET /app-assets/action/metadata-import/<jobId>. */
+export type TableauNextImportResult = { dryRun: boolean; jobId: string; assets: AssetResult[] };
 
 export default class TableauNextImport extends SfCommand<TableauNextImportResult> {
   public static readonly summary = messages.getMessage('summary');
@@ -60,6 +61,7 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
     const bytes = await readFile(flags.file);
     const client = new TableauClient(flags['target-org'].getConnection(flags['api-version']));
 
+    let jobId = '';
     this.spinner.start(messages.getMessage('progress.checking'));
     const assets = await importBundle(client, bundle, {
       destinationWorkspace: flags['destination-workspace'],
@@ -68,6 +70,9 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
       overwrite: flags.overwrite,
       applyTags: flags['apply-tags'],
       zip: bytes,
+      onJob: (id) => {
+        jobId = id;
+      },
       progress: (message) => {
         this.spinner.status = message;
       },
@@ -77,10 +82,11 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
     this.table({
       data: assets.map((a) => ({ Type: a.type, Name: a.name, Action: a.action, Id: a.id ?? '' })),
     });
+    this.log(messages.getMessage('info.jobId', [jobId]));
     if (flags['dry-run']) {
       this.log(messages.getMessage('info.dryRun'));
     }
     this.log(); // and after the last
-    return { dryRun: flags['dry-run'], assets };
+    return { dryRun: flags['dry-run'], jobId, assets };
   }
 }

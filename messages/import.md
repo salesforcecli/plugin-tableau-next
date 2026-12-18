@@ -60,6 +60,10 @@ Apply the tags in the file's metadata.json (exported with --include-tags) to the
 
 Checking the target org
 
+# info.jobId
+
+Import job id: %s
+
 # info.dryRun
 
 Dry run: nothing was written. Run the same command without --dry-run to import.

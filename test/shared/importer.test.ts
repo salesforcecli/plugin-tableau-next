@@ -137,6 +137,15 @@ describe('importBundle', () => {
       });
     }
 
+    it('passes applyTags to the API only with --apply-tags', async () => {
+      client.getMetadataImport.resolves(job('Succeeded', [ok(viz)]));
+      await importBundle(client, bundle([viz]), options);
+      expect(client.startMetadataImport.firstCall.args[1]).to.not.have.property('applyTags');
+      client.startMetadataImport.resetHistory();
+      await importBundle(client, bundle([viz]), { ...options, applyTags: true });
+      expect(client.startMetadataImport.firstCall.args[1]).to.include({ applyTags: true });
+    });
+
     it('calls the API at the target version, capped by --api-version', async () => {
       client.getAnalyticsVersion.resolves({ major: 69, patch: 2 });
       client.getMetadataImport.resolves(job('Succeeded', [ok(viz)]));
@@ -501,6 +510,14 @@ describe('importBundle', () => {
         expect(e.name).to.equal('ImportFailedError');
         expect(e.message).to.include('Boom');
       }
+    });
+
+    it('a failed asset with no code and no message: says the API gave no reason, names the job and what to try', async () => {
+      const e = await run([failed(dashboard, '')]);
+      expect(e.name).to.equal('ImportFailedError');
+      expect(e.message).to.include('gave no reason').and.to.include(dashboard.name);
+      expect(e.message).to.not.include('unknown error');
+      expect(e.actions?.join('\n')).to.include('--overwrite').and.to.include('metadata-import/');
     });
 
     it('a failed job with no failed asset uses the job message', async () => {

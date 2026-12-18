@@ -85,6 +85,8 @@ export type ImportOptions = {
    * it the import fails, before writing anything (and in a dry run too), listing every asset that exists.
    */
   overwrite: boolean;
+  /** Apply the tags in the file (`--apply-tags`). */
+  applyTags?: boolean;
   /** The file's bytes: sent as they are. */
   zip: Buffer;
   /** Called with what the import is waiting for, to show the user. */
@@ -131,6 +133,7 @@ export async function importBundle(
     targetWorkspaceIdOrApiName: workspace.id,
     conflictMode: options.overwrite ? ('Upsert' as const) : ('CreateOnly' as const),
     validateOnly: options.dryRun,
+    ...(options.applyTags ? { applyTags: true } : {}),
   };
   options.progress?.(messages.getMessage('progress.starting'));
   const started = await startJob(client, options.zip, request, target, client.username, timing, debug);
@@ -183,7 +186,12 @@ async function checkVersions(
 async function startJob(
   client: TableauClient,
   zip: Buffer,
-  request: { targetWorkspaceIdOrApiName: string; conflictMode: 'CreateOnly' | 'Upsert'; validateOnly: boolean },
+  request: {
+    targetWorkspaceIdOrApiName: string;
+    conflictMode: 'CreateOnly' | 'Upsert';
+    validateOnly: boolean;
+    applyTags?: boolean;
+  },
   version: AnalyticsVersion,
   org: string,
   timing: ImportTiming,
@@ -383,8 +391,12 @@ function failureError(
       if (code.includes('referenced')) {
         return messages.createError('error.MissingReferencedAssets', [listAssets(same)]);
       }
+      if (first && !reasonOf(first) && !first.errorCode) {
+        // The API failed the asset and said nothing, which it does when the asset exists already, among others.
+        return createNamedError(messages, 'error.ImportFailedNoReason', 'ImportFailedError', [what, job.jobId]);
+      }
       const reason = first
-        ? reasonOf(first) || (first.errorCode ?? '') || 'unknown error'
+        ? reasonOf(first) || (first.errorCode ?? '')
         : decodeHtmlEntities(job.message ?? 'unknown error');
       return messages.createError('error.ImportFailed', [what, reason.replace(/\.$/, ''), '']);
     }

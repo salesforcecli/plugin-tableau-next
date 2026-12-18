@@ -72,6 +72,10 @@ API name of the workspace to export. Can't be combined with the other asset flag
 
 Also export what the assets depend on (visualizations, semantic models, base models), into the same file.
 
+# flags.include-tags.summary
+
+Also export each asset's tags (in its metadata.json). Import them with --apply-tags.
+
 # flags.api-version.summary
 
 Override the API version used for API requests made by this command.

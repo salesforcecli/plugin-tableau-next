@@ -43,6 +43,8 @@ export type ImportRequest = {
   targetWorkspaceIdOrApiName: string;
   conflictMode: ConflictMode;
   validateOnly: boolean;
+  /** Apply the tags in the file's metadata.json to the assets. Sent only when asked for. */
+  applyTags?: boolean;
 };
 
 export type DataCloudDependency = { name?: string; type?: string; found?: string | boolean };

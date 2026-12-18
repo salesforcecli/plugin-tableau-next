@@ -156,7 +156,7 @@ Export Tableau Next dashboards, visualizations, semantic models, or a workspace 
 USAGE
   $ sf tableau-next export -s <value> [--json] [--flags-dir <value>] [-o <value>] [--target-version <value>] [--workspace
     <value> | --dashboard <value>... | --visualization <value>... | --semantic-model <value>...] [--with-dependencies]
-    [--api-version <value>] [-d <value>]
+    [--include-tags] [--api-version <value>] [-d <value>]
 
 FLAGS
   -d, --output-dir=<value>         [default: .] Directory to write the export file to.
@@ -165,6 +165,7 @@ FLAGS
   -s, --source-org=<value>         (required) Username or alias of the org to export from.
       --api-version=<value>        Override the API version used for API requests made by this command.
       --dashboard=<value>...       API name of a dashboard to export. Repeat to export several.
+      --include-tags               Also export each asset's tags (in its metadata.json). Import them with --apply-tags.
       --semantic-model=<value>...  API name of a semantic model to export. Repeat to export several.
       --target-version=<value>     Release version of the org you'll import into, for example 68.07 (release 68, patch
                                    7). Use instead of --target-org.
@@ -252,13 +253,15 @@ Import Tableau Next dashboards, visualizations, and semantic models from an expo
 ```
 USAGE
   $ sf tableau-next import -o <value> --destination-workspace <value> -f <value> [--json] [--flags-dir <value>]
-    [--api-version <value>] [--dry-run] [--overwrite]
+    [--api-version <value>] [--dry-run] [--overwrite] [--apply-tags]
 
 FLAGS
   -f, --file=<value>                   (required) Export file created by "tableau-next export" (a .zip).
   -o, --target-org=<value>             (required) Username or alias of the target org. Not required if the `target-org`
                                        configuration variable is already set.
       --api-version=<value>            Override the API version used for API requests made by this command.
+      --apply-tags                     Apply the tags in the file's metadata.json (exported with --include-tags) to the
+                                       imported assets. Without it, tags are not applied.
       --destination-workspace=<value>  (required) API name or ID of the workspace to import into. It must already exist.
       --dry-run                        Check everything and report what would be created or updated, without writing.
                                        Fails if an asset already exists, unless --overwrite is passed; add --overwrite

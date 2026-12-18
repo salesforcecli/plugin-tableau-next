@@ -52,6 +52,10 @@ Check everything and report what would be created or updated, without writing. F
 
 Update assets that already exist in the destination workspace. Without it, the import fails if any of them exists.
 
+# flags.apply-tags.summary
+
+Apply the tags in the file's metadata.json (exported with --include-tags) to the imported assets. Without it, tags are not applied.
+
 # progress.checking
 
 Checking the target org

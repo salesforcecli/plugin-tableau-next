@@ -363,9 +363,26 @@ describe('TableauClient requests', () => {
       expect(text).to.include('name="targetWorkspaceIdOrApiName"\r\n\r\n1Dy000000000001\r\n');
       expect(text).to.include('name="conflictMode"\r\n\r\nUpsert\r\n');
       expect(text).to.include('name="validateOnly"\r\n\r\ntrue\r\n');
+      expect(text).to.not.include('applyTags');
       expect(text.endsWith(`--${boundary}--\r\n`)).to.equal(true);
       // The zip's bytes are in the body unchanged.
       expect(req.body.includes(zip)).to.equal(true);
+    });
+
+    it('sends applyTags only when it is asked for', async () => {
+      request.resolves({ jobId: 'J1', status: 'Queued' });
+      await client.startMetadataImport(
+        zip,
+        {
+          targetWorkspaceIdOrApiName: '1Dy000000000001',
+          conflictMode: 'CreateOnly',
+          validateOnly: false,
+          applyTags: true,
+        },
+        version
+      );
+      const req = request.firstCall.args[0] as { body: Buffer };
+      expect(req.body.toString('latin1')).to.include('name="applyTags"\r\n\r\ntrue\r\n');
     });
 
     it('rejects with an ImportApiError that carries the server code, and flags a busy server', async () => {

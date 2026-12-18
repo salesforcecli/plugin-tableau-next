@@ -137,15 +137,6 @@ describe('importBundle', () => {
       });
     }
 
-    it('passes applyTags to the API only with --apply-tags', async () => {
-      client.getMetadataImport.resolves(job('Succeeded', [ok(viz)]));
-      await importBundle(client, bundle([viz]), options);
-      expect(client.startMetadataImport.firstCall.args[1]).to.not.have.property('applyTags');
-      client.startMetadataImport.resetHistory();
-      await importBundle(client, bundle([viz]), { ...options, applyTags: true });
-      expect(client.startMetadataImport.firstCall.args[1]).to.include({ applyTags: true });
-    });
-
     it('calls the API at the target version, capped by --api-version', async () => {
       client.getAnalyticsVersion.resolves({ major: 69, patch: 2 });
       client.getMetadataImport.resolves(job('Succeeded', [ok(viz)]));

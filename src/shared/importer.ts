@@ -85,8 +85,6 @@ export type ImportOptions = {
    * it the import fails, before writing anything (and in a dry run too), listing every asset that exists.
    */
   overwrite: boolean;
-  /** Apply the tags in the file (`--apply-tags`). */
-  applyTags?: boolean;
   /** The file's bytes: sent as they are. */
   zip: Buffer;
   /** Called with what the import is waiting for, to show the user. */
@@ -135,7 +133,6 @@ export async function importBundle(
     targetWorkspaceIdOrApiName: workspace.id,
     conflictMode: options.overwrite ? ('Upsert' as const) : ('CreateOnly' as const),
     validateOnly: options.dryRun,
-    ...(options.applyTags ? { applyTags: true } : {}),
   };
   options.progress?.(messages.getMessage('progress.starting'));
   const started = await startJob(client, options.zip, request, target, client.username, timing, debug);
@@ -193,7 +190,6 @@ async function startJob(
     targetWorkspaceIdOrApiName: string;
     conflictMode: 'CreateOnly' | 'Upsert';
     validateOnly: boolean;
-    applyTags?: boolean;
   },
   version: AnalyticsVersion,
   org: string,

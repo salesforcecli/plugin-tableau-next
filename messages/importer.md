@@ -74,13 +74,14 @@ Import job id: %s
 
 # error.ImportFailedNoReason
 
-Could not %s: the import API failed it and gave no reason.
+Could not %s. The import API did not say why. The asset probably already exists in the target org (possibly in another workspace), or something it depends on is missing there.
 
 # error.ImportFailedNoReason.actions
 
-- If the asset already exists in the target org, the API gives no reason for it here. API names are unique across the org, so it may be in another workspace. Import into the workspace that has it, add --overwrite to update it there, or rename it in the source org.
+- Run the same command again with --dry-run --overwrite. If the asset exists in the destination workspace, the dry run shows it as would-update, and you can run it without --dry-run to update it.
+- API names are unique across the org. If the asset is in another workspace, import into that workspace, or rename the asset in the source org.
+- If it is not that, check that what the asset depends on (visualizations, semantic models) exists in the target org, or export with --with-dependencies.
 - To see the job as the API reports it, read GET /services/data/v68.0/app-assets/action/metadata-import/<job id> (the job id is in the error; use the target's version if it isn't 68).
-- If neither applies, report the job id to the owners of the import API.
 
 # error.AssetInOtherWorkspace
 

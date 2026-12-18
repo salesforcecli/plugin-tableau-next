@@ -512,12 +512,12 @@ describe('importBundle', () => {
       }
     });
 
-    it('a failed asset with no code and no message: says the API gave no reason, names the job and what to try', async () => {
+    it('a failed asset with no code and no message: says the API gave no reason, suggests the asset exists, and what to try', async () => {
       const e = await run([failed(dashboard, '')]);
       expect(e.name).to.equal('ImportFailedError');
-      expect(e.message).to.include('gave no reason').and.to.include(dashboard.name);
+      expect(e.message).to.include('did not say why').and.to.include(dashboard.name).and.to.include('already exists');
       expect(e.message).to.not.include('unknown error');
-      expect(e.actions?.join('\n')).to.include('--overwrite').and.to.include('metadata-import/');
+      expect(e.actions?.join('\n')).to.include('--dry-run --overwrite').and.to.include('metadata-import/');
     });
 
     it('every failure names the job and carries its id in the error data', async () => {

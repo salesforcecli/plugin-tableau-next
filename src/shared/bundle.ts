@@ -75,10 +75,15 @@ export type Bundle = {
 };
 
 /**
- * Reads an export file: the zip export writes (the metadata-export API's zip, as it is), or the JSON file
- * earlier versions of the plugin wrote.
+ * Reads an export file: the zip export writes (the metadata-export API's zip, as it is). The JSON files earlier
+ * versions of the plugin wrote aren't read any more.
  */
 export async function readBundle(path: string): Promise<Bundle> {
+  return (await readBundleFile(path)).bundle;
+}
+
+/** Like readBundle, and also returns the file's bytes, so what is sent is exactly what was checked (one read). */
+export async function readBundleFile(path: string): Promise<{ bundle: Bundle; bytes: Buffer }> {
   const unreadable = (e: unknown): SfError => {
     const cause = e instanceof Error ? e : new Error(String(e));
     return createNamedError(
@@ -95,25 +100,20 @@ export async function readBundle(path: string): Promise<Bundle> {
   } catch (e) {
     throw unreadable(e);
   }
+  if (!isZip(bytes)) {
+    throw createNamedError(messages, 'error.NotAZip', 'InvalidExportFileError', [path]);
+  }
   let parsed: unknown;
-  if (isZip(bytes)) {
-    try {
-      parsed = bundleFromExportZip(await readExportZip(bytes));
-    } catch (e) {
-      if (e instanceof ExportZipError) {
-        throw messages.createError('error.InvalidExportFile', [path, e.message], [], e);
-      }
-      throw unreadable(e);
+  try {
+    parsed = bundleFromExportZip(await readExportZip(bytes));
+  } catch (e) {
+    if (e instanceof ExportZipError) {
+      throw messages.createError('error.InvalidExportFile', [path, e.message], [], e);
     }
-  } else {
-    try {
-      parsed = JSON.parse(bytes.toString('utf8'));
-    } catch (e) {
-      throw unreadable(e);
-    }
+    throw unreadable(e);
   }
   assertBundle(parsed, path);
-  return parsed;
+  return { bundle: parsed, bytes };
 }
 
 /** Throws InvalidExportFile naming the first thing wrong; afterwards `value` is known to be a Bundle. */

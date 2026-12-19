@@ -8,6 +8,9 @@
         "dryRun": {
           "type": "boolean"
         },
+        "jobId": {
+          "type": "string"
+        },
         "assets": {
           "type": "array",
           "items": {
@@ -15,8 +18,9 @@
           }
         }
       },
-      "required": ["dryRun", "assets"],
-      "additionalProperties": false
+      "required": ["dryRun", "jobId", "assets"],
+      "additionalProperties": false,
+      "description": "`jobId` is the metadata-import job; read it with GET /app-assets/action/metadata-import/<jobId>."
     },
     "AssetResult": {
       "type": "object",

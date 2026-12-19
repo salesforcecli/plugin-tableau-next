@@ -188,6 +188,19 @@ describe('importBundle', () => {
       client.findWorkspace.rejects(Object.assign(new Error('nope'), { errorCode: 'INSUFFICIENT_ACCESS' }));
       expect((await failure(bundle([viz]))).name).to.equal('WorkspaceAccessDeniedError');
     });
+
+    it('refuses a file with more than 200 assets, before any call', async () => {
+      const many = Array.from({ length: 201 }, (_, i) => ({ ...viz, name: `Viz_${i}` }));
+      const e = await failure(bundle(many));
+      expect(e.name).to.equal('ImportFileTooLargeError');
+      expect(e.message).to.include('201 assets');
+      expect(client.getAnalyticsVersion.called).to.equal(false);
+    });
+
+    it('refuses a zip over 10 MB', async () => {
+      const e = await failure(bundle([viz]), { ...options, zip: Buffer.alloc(10 * 1024 * 1024 + 1) });
+      expect(e.name).to.equal('ImportFileTooLargeError');
+    });
   });
 
   describe('the job', () => {
@@ -253,27 +266,12 @@ describe('importBundle', () => {
       expect(progress.at(-1)).to.include('JOB1 (Succeeded)');
     });
 
-    it('tries again while the server runs another import, then starts', async () => {
-      client.startMetadataImport
-        .onCall(0)
-        .rejects(new ImportApiError('LIMIT_EXCEEDED', 'An import is already running.'))
-        .onCall(1)
-        .rejects(new ImportApiError('LIMIT_EXCEEDED', 'An import is already running.'))
-        .onCall(2)
-        .resolves(job('Queued', []));
-      client.getMetadataImport.resolves(job('Succeeded', [ok(viz)]));
-
-      const results = await importBundle(client, bundle([viz]), options);
-
-      expect(client.startMetadataImport.callCount).to.equal(3);
-      expect(results).to.have.length(1);
-    });
-
-    it('gives up after two minutes of a busy server with ImportBusyError', async () => {
+    it('does not retry while the server runs another import: it reports the server message', async () => {
       client.startMetadataImport.rejects(new ImportApiError('LIMIT_EXCEEDED', 'An import is already running.'));
       const e = await failure(bundle([viz]));
-      expect(e.name).to.equal('ImportBusyError');
-      expect(clock).to.be.at.least(120_000);
+      expect(e.name).to.equal('ImportLimitExceededError');
+      expect(e.message).to.include('An import is already running');
+      expect(client.startMetadataImport.callCount).to.equal(1);
     });
 
     it('reports a closed gate as ImportNotEnabledError, and does not retry', async () => {
@@ -508,7 +506,9 @@ describe('importBundle', () => {
       expect(e.name).to.equal('ImportFailedError');
       expect(e.message).to.include('did not say why').and.to.include(dashboard.name).and.to.include('already exists');
       expect(e.message).to.not.include('unknown error');
-      expect(e.actions?.join('\n')).to.include('--dry-run --overwrite').and.to.include('metadata-import/');
+      expect(e.actions?.join('\n'))
+        .to.include('--dry-run --overwrite')
+        .and.to.include('/services/data/v68.0/app-assets/action/metadata-import/JOB1');
     });
 
     it('every failure names the job and carries its id in the error data', async () => {

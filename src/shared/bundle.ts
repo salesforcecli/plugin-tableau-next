@@ -79,6 +79,11 @@ export type Bundle = {
  * versions of the plugin wrote aren't read any more.
  */
 export async function readBundle(path: string): Promise<Bundle> {
+  return (await readBundleFile(path)).bundle;
+}
+
+/** Like readBundle, and also returns the file's bytes, so what is sent is exactly what was checked (one read). */
+export async function readBundleFile(path: string): Promise<{ bundle: Bundle; bytes: Buffer }> {
   const unreadable = (e: unknown): SfError => {
     const cause = e instanceof Error ? e : new Error(String(e));
     return createNamedError(
@@ -108,7 +113,7 @@ export async function readBundle(path: string): Promise<Bundle> {
     throw unreadable(e);
   }
   assertBundle(parsed, path);
-  return parsed;
+  return { bundle: parsed, bytes };
 }
 
 /** Throws InvalidExportFile naming the first thing wrong; afterwards `value` is known to be a Bundle. */

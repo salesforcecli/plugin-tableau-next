@@ -13,10 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { readFile } from 'node:fs/promises';
 import { SfCommand, Flags } from '@salesforce/sf-plugins-core';
 import { Messages } from '@salesforce/core';
-import { readBundle } from '../../shared/bundle.js';
+import { readBundleFile } from '../../shared/bundle.js';
 import { AssetResult, importBundle } from '../../shared/importer.js';
 import { TableauClient } from '../../shared/tableauClient.js';
 
@@ -55,9 +54,8 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
   public async run(): Promise<TableauNextImportResult> {
     const { flags } = await this.parse(TableauNextImport);
     this.log(); // blank line before the first message
-    const bundle = await readBundle(flags.file);
-    // The zip goes to the server as it is.
-    const bytes = await readFile(flags.file);
+    // The zip goes to the server as it is: the same bytes that were read and checked.
+    const { bundle, bytes } = await readBundleFile(flags.file);
     const client = new TableauClient(flags['target-org'].getConnection(flags['api-version']));
 
     let jobId = '';

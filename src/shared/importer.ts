@@ -20,6 +20,7 @@ import { createNamedError } from './errors.js';
 import { decodeHtmlEntities } from './convert.js';
 import {
   FIRST_IMPORT_VERSION,
+  IMPORT_LIMITS,
   ImportApiError,
   ImportJob,
   ImportJobAsset,
@@ -62,8 +63,6 @@ export type ImportTiming = {
   maxPollMs: number;
   /** How long to wait for the job to end. */
   timeoutMs: number;
-  /** How long to retry while the server runs another import for the user. */
-  busyTimeoutMs: number;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
 };
@@ -72,7 +71,6 @@ const DEFAULT_TIMING: ImportTiming = {
   pollMs: 2000,
   maxPollMs: 10_000,
   timeoutMs: 10 * 60_000,
-  busyTimeoutMs: 2 * 60_000,
   sleep: async (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now: () => Date.now(),
 };
@@ -117,6 +115,8 @@ export async function importBundle(
     }`
   );
 
+  checkLimits(options.zip, assets.length);
+
   const target = await checkVersions(client, bundle, options.apiVersion, debug);
   const workspace = await findWorkspace(client, options.destinationWorkspace);
   debug(`Workspace ${options.destinationWorkspace}: ${workspace ? `found (${String(workspace.id)})` : 'not found'}`);
@@ -135,12 +135,29 @@ export async function importBundle(
     validateOnly: options.dryRun,
   };
   options.progress?.(messages.getMessage('progress.starting'));
-  const started = await startJob(client, options.zip, request, target, client.username, timing, debug);
+  const started = await startJob(client, options.zip, request, target, client.username);
   debug(`Import job ${started.jobId} started (${started.status})`);
   options.onJob?.(started.jobId);
   const job = await waitForJob(client, started, target, options, timing, debug);
   debug(`Import job ${job.jobId} ended: ${job.status}`);
-  return jobResults(job, assets, options, bundle.workspace?.referenced ?? []);
+  return jobResults(job, assets, options, bundle.workspace?.referenced ?? [], target);
+}
+
+/** The server's limits, so a file over one fails here with the number rather than as a 400 from the server. */
+function checkLimits(zip: Buffer, assetCount: number): void {
+  const mb = (bytes: number): string => (bytes / (1024 * 1024)).toFixed(1);
+  const tooLarge = (problem: string): SfError =>
+    createNamedError(messages, 'error.ImportFileTooLarge', 'ImportFileTooLargeError', [
+      problem,
+      mb(IMPORT_LIMITS.maxCompressedBytes),
+      IMPORT_LIMITS.maxAssets,
+    ]);
+  if (assetCount > IMPORT_LIMITS.maxAssets) {
+    throw tooLarge(`it has ${assetCount} assets`);
+  }
+  if (zip.length > IMPORT_LIMITS.maxCompressedBytes) {
+    throw tooLarge(`it is ${mb(zip.length)} MB`);
+  }
 }
 
 /**
@@ -182,7 +199,7 @@ async function checkVersions(
   return capAnalyticsVersion(target, maxRelease);
 }
 
-/** Starts the job. The server runs one import per user at a time: while it is busy, tries again, then gives up. */
+/** Starts the job. A refusal (another import running, a limit, a closed gate) is reported as the server gave it. */
 async function startJob(
   client: TableauClient,
   zip: Buffer,
@@ -192,29 +209,12 @@ async function startJob(
     validateOnly: boolean;
   },
   version: AnalyticsVersion,
-  org: string,
-  timing: ImportTiming,
-  debug: DebugLog
+  org: string
 ): Promise<ImportJob> {
-  const deadline = timing.now() + timing.busyTimeoutMs;
-  for (let attempt = 0; ; attempt++) {
-    try {
-      // Sequential on purpose: each attempt follows the server's answer to the one before.
-      // eslint-disable-next-line no-await-in-loop
-      return await client.startMetadataImport(zip, request, version);
-    } catch (e) {
-      if (!(e instanceof ImportApiError) || !e.isBusy) {
-        throw importError(e, org, true);
-      }
-      if (timing.now() >= deadline) {
-        throw messages.createError('error.ImportBusy', [Math.round(timing.busyTimeoutMs / 1000)], [], e);
-      }
-      // Backoff with jitter, so parallel runs don't retry in step.
-      const wait = Math.min(1000 * 2 ** attempt, 15_000) * (0.5 + Math.random() / 2);
-      debug(`Another import is running for this user; trying again in ${Math.round(wait)} ms`);
-      // eslint-disable-next-line no-await-in-loop
-      await timing.sleep(wait);
-    }
+  try {
+    return await client.startMetadataImport(zip, request, version);
+  } catch (e) {
+    throw importError(e, org);
   }
 }
 
@@ -266,11 +266,12 @@ function jobResults(
   job: ImportJob,
   assets: BundleAsset[],
   options: ImportOptions,
-  referenced: AssetRef[]
+  referenced: AssetRef[],
+  version: AnalyticsVersion
 ): AssetResult[] {
   const results = job.assets ?? [];
   if (norm(job.status) !== 'succeeded' || results.some((a) => norm(a.status) === 'failed')) {
-    throw jobError(job, assets, options);
+    throw jobError(job, assets, options, version);
   }
   const out: AssetResult[] = assets.map((asset): AssetResult => {
     const r = results.find((j) => sameAsset(j, asset));
@@ -335,8 +336,10 @@ export type UnsavedAsset = {
  */
 export const PARTIAL_SUCCESS_EXIT_CODE = 68;
 
-/** The `data` of a failed import's error, so `--json` callers see what was and wasn't saved. */
-/** What `error.data` holds on a failed import. `jobId` is the metadata-import job, to look up with GET .../metadata-import/<jobId>. */
+/**
+ * What `error.data` holds on a failed import, so `--json` callers see what was and wasn't saved. `jobId` is the
+ * metadata-import job, to look up with GET .../metadata-import/<jobId>.
+ */
 export type ImportFailureData = { saved: AssetResult[]; notSaved: UnsavedAsset[]; jobId: string };
 
 const reasonOf = (a: ImportJobAsset): string =>
@@ -367,7 +370,8 @@ function failureError(
   same: ImportJobAsset[],
   workspace: string,
   what: string,
-  job: ImportJob
+  job: ImportJob,
+  version: AnalyticsVersion
 ): SfError {
   switch (code) {
     case 'assetexists':
@@ -393,7 +397,9 @@ function failureError(
       }
       if (first && !reasonOf(first) && !first.errorCode) {
         // The API failed the asset and said nothing, which it does when the asset exists already, among others.
-        return createNamedError(messages, 'error.ImportFailedNoReason', 'ImportFailedError', [what]);
+        return createNamedError(messages, 'error.ImportFailedNoReason', 'ImportFailedError', [what], undefined, [
+          messages.getMessage('error.ImportFailedNoReason.readJob', [apiVersionFor(version), job.jobId]),
+        ]);
       }
       const reason = first
         ? reasonOf(first) || (first.errorCode ?? '')
@@ -409,7 +415,7 @@ function failureError(
  * from the plugin's own text, with the server's detail added. If assets were saved first, the error also
  * lists what was saved and what wasn't, exits with 68 and carries both lists in its `data`.
  */
-function jobError(job: ImportJob, assets: BundleAsset[], options: ImportOptions): SfError {
+function jobError(job: ImportJob, assets: BundleAsset[], options: ImportOptions, version: AnalyticsVersion): SfError {
   const results = job.assets ?? [];
   const failed = results.filter((a) => norm(a.status) === 'failed');
   const saved: AssetResult[] = options.dryRun
@@ -445,7 +451,7 @@ function jobError(job: ImportJob, assets: BundleAsset[], options: ImportOptions)
   const workspace = options.destinationWorkspace;
   const what = first ? `import ${first.type} "${first.apiName}"` : 'import the assets';
 
-  const error = failureError(code, first, same, workspace, what, job);
+  const error = failureError(code, first, same, workspace, what, job, version);
   // Every failure names the job, so it can be read as the API reports it.
   error.message = `${error.message}\n${messages.getMessage('info.jobId', [job.jobId])}`;
 

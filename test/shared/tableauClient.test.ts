@@ -368,7 +368,7 @@ describe('TableauClient requests', () => {
       expect(req.body.includes(zip)).to.equal(true);
     });
 
-    it('rejects with an ImportApiError that carries the server code, and flags a busy server', async () => {
+    it('rejects with an ImportApiError that carries the server code', async () => {
       request.rejects(Object.assign(new Error('An import is already running.'), { errorCode: 'LIMIT_EXCEEDED' }));
       try {
         await client.startMetadataImport(
@@ -380,7 +380,6 @@ describe('TableauClient requests', () => {
       } catch (e) {
         expect(e).to.be.instanceOf(ImportApiError);
         expect((e as ImportApiError).errorCode).to.equal('LIMIT_EXCEEDED');
-        expect((e as ImportApiError).isBusy).to.equal(true);
       }
     });
 

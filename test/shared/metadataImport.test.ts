@@ -26,32 +26,29 @@ describe('metadataImport', () => {
     expect(isJobDone({ jobId: 'j', status: 'Running' })).to.be.false;
   });
 
-  it('knows a busy server by LIMIT_EXCEEDED', () => {
-    expect(new ImportApiError('LIMIT_EXCEEDED', 'busy').isBusy).to.be.true;
-    expect(new ImportApiError('INVALID_INPUT', 'bad').isBusy).to.be.false;
-  });
-
   describe('importError', () => {
     const name = (code: string | undefined, message: string): string =>
       (importError(new ImportApiError(code, message), 'me@tgt.org') as SfError).name;
 
-    it('names a closed gate, and tells it from a missing job', () => {
+    it('names a closed gate by its exact message', () => {
       expect(name('RESOURCE_NOT_FOUND', 'Not found')).to.equal('ImportNotEnabledError');
-      expect(name('RESOURCE_NOT_FOUND', 'Job JOB1 not found')).to.equal('ImportJobNotFoundError');
     });
 
-    it('treats RESOURCE_NOT_FOUND on the call that starts the job as a closed gate, whatever the message', () => {
+    it('shows any other RESOURCE_NOT_FOUND as the server wrote it, not as a closed gate', () => {
       const e = importError(
-        new ImportApiError('RESOURCE_NOT_FOUND', 'The requested resource does not exist.'),
-        'org',
-        true
+        new ImportApiError('RESOURCE_NOT_FOUND', "The workspace doesn't exist or you don't have access to it."),
+        'org'
       ) as SfError;
-      expect(e.name).to.equal('ImportNotEnabledError');
+      expect(e.name).to.equal('ImportResourceNotFoundError');
+      expect(e.message).to.equal(
+        "The import API couldn't find what it needs: The workspace doesn't exist or you don't have access to it."
+      );
     });
 
-    it('does not repeat the full stop of the server message when a job is missing', () => {
-      const e = importError(new ImportApiError('RESOURCE_NOT_FOUND', 'Job JOB1 not found.'), 'org') as SfError;
-      expect(e.message).to.equal("The import job wasn't found: Job JOB1 not found.");
+    it('shows LIMIT_EXCEEDED with the server message', () => {
+      const e = importError(new ImportApiError('LIMIT_EXCEEDED', 'An import is already running.'), 'org') as SfError;
+      expect(e.name).to.equal('ImportLimitExceededError');
+      expect(e.message).to.include('An import is already running');
     });
 
     it('names a missing endpoint as an org that is too old', () => {

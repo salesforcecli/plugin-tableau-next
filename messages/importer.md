@@ -81,7 +81,10 @@ Could not %s. The import API did not say why. The asset probably already exists 
 - Run the same command again with --dry-run --overwrite. If the asset exists in the destination workspace, the dry run shows it as would-update, and you can run it without --dry-run to update it.
 - API names are unique across the org. If the asset is in another workspace, import into that workspace, or rename the asset in the source org.
 - If it is not that, check that what the asset depends on (visualizations, semantic models) exists in the target org, or export with --with-dependencies.
-- To see the job as the API reports it, read GET /services/data/v68.0/app-assets/action/metadata-import/<job id> (the job id is in the error; use the target's version if it isn't 68).
+
+# error.ImportFailedNoReason.readJob
+
+To see the job as the API reports it, read GET /services/data/v%s/app-assets/action/metadata-import/%s
 
 # error.AssetInOtherWorkspace
 
@@ -142,13 +145,22 @@ Import job %s (%s): %s of %s asset(s) done
 
 - Pass --api-version %s or later, or leave it out.
 
-# error.ImportBusy
+# error.ImportFileTooLarge
 
-The target org is still running another import for you. Waited %s seconds for it to finish.
+The file is too large to import: %s. The import API accepts at most %s MB and %s assets.
 
-# error.ImportBusy.actions
+# error.ImportFileTooLarge.actions
 
-- Wait for the other import to finish, then run this one again.
+- Export fewer assets, for example one dashboard without --with-dependencies, and import them in several steps.
+
+# error.ImportLimitExceeded
+
+The import API refused to start the import: %s.
+
+# error.ImportLimitExceeded.actions
+
+- If you have another import running in the target org, wait for it to finish, then run this one again.
+- If the message names an org-wide limit, try again later or ask an admin of the target org.
 
 # error.ImportTimeout
 
@@ -184,11 +196,11 @@ The Tableau Next metadata import API isn't enabled in target org %s.
 
 # error.ImportNotEnabled.actions
 
-- Ask an admin to enable it (the unifiedanalytics.metadatamovement.enableAppAssetMetadataImportApi gate), or use the previous major version of this plugin: sf plugins install @salesforce/plugin-tableau-next@1
+- Contact Salesforce Support to have it enabled for the org, or use the previous major version of this plugin: sf plugins install @salesforce/plugin-tableau-next@1
 
-# error.ImportJobNotFound
+# error.ImportResourceNotFound
 
-The import job wasn't found: %s.
+The import API couldn't find what it needs: %s.
 
 # error.ImportNotImplemented
 

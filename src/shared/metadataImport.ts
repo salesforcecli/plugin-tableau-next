@@ -31,6 +31,15 @@ const messages = Messages.loadMessages('@salesforce/plugin-tableau-next', 'impor
  */
 
 /**
+ * The server's limits that the plugin checks before sending, because they cost nothing to check and spare an upload.
+ * The server checks all of its limits (also unzipped size and entries), so the plugin doesn't repeat those.
+ */
+export const IMPORT_LIMITS = {
+  maxCompressedBytes: 10 * 1024 * 1024,
+  maxAssets: 200,
+};
+
+/**
  * The first release with the metadata-import API: 264.17, analytics version 68.17. The plugin checks only the
  * major (an `--api-version` below it); the patch is the server's to check, as the target may not report it.
  */
@@ -89,10 +98,6 @@ export class ImportApiError extends Error {
     this.name = 'ImportApiError';
   }
 
-  public get isBusy(): boolean {
-    return this.errorCode === 'LIMIT_EXCEEDED';
-  }
-
   /** Same wire format as the export API's errors, so the parsing is shared. `latin1` is for a body read as latin1. */
   public static from(e: unknown, latin1 = false): ImportApiError {
     const parsed = ExportApiError.from(e, latin1);
@@ -109,10 +114,9 @@ const TABLEAU_NOT_ENABLED = 'orgHasTableauEnabled';
 
 /**
  * Turns a rejected import call into an error that says what failed and what to do next. `org` names the
- * target org in the message. Anything that isn't an ImportApiError is returned as it is. `starting` is true for
- * the call that creates the job: there is no job to be missing yet, so a RESOURCE_NOT_FOUND means the API isn't served.
+ * target org in the message. Anything that isn't an ImportApiError is returned as it is.
  */
-export function importError(e: unknown, org: string, starting = false): unknown {
+export function importError(e: unknown, org: string): unknown {
   if (!(e instanceof ImportApiError)) {
     return e;
   }
@@ -124,9 +128,14 @@ export function importError(e: unknown, org: string, starting = false): unknown 
       // No such endpoint: the org is older than 264.
       return createNamedError(messages, 'error.ImportApiMissing', 'TargetReleaseTooOldError', [org], e);
     case 'RESOURCE_NOT_FOUND':
-      return starting || message === GATE_CLOSED_MESSAGE
+      // Only the gate's exact answer means the API isn't served. Any other RESOURCE_NOT_FOUND is about the request
+      // (for example a workspace that doesn't exist or can't be edited by the user), so the server's words are shown.
+      return message === GATE_CLOSED_MESSAGE
         ? messages.createError('error.ImportNotEnabled', [org], [], e)
-        : messages.createError('error.ImportJobNotFound', [message.replace(/\.+$/, '')], [], e);
+        : messages.createError('error.ImportResourceNotFound', [message.replace(/\.+$/, '')], [], e);
+    case 'LIMIT_EXCEEDED':
+      // Another import by the same user is running, or an org-wide limit was reached. The message says which.
+      return messages.createError('error.ImportLimitExceeded', [message.replace(/\.+$/, '')], [], e);
     case 'NOT_IMPLEMENTED':
       return messages.createError('error.ImportNotImplemented', [message], [], e);
     case 'INVALID_INPUT':

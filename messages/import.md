@@ -10,7 +10,7 @@ Before sending, the command checks the file's size, the target org's release, th
 
 The server creates the file's assets in the destination workspace. If any asset in the file already exists there, the import stops before writing anything and lists them; pass --overwrite to update them instead (conflict mode Upsert). API names are unique across the org, so an existing asset must have been created in the destination workspace; if it was created in another workspace the import stops before writing anything, even with --overwrite. Use --dry-run to validate the import without writing anything (the server reports what it would create or update).
 
-The server imports one file per user at a time: if another import of yours is still running, the command waits and tries again for up to 2 minutes. An import that doesn't end within 10 minutes stops waiting and reports the job id; it may still finish in the target org.
+The server imports one file per user at a time: if another import of yours is still running, the command stops with the server's message; run it again when the other import has finished. An import that doesn't end within 10 minutes stops waiting and reports the job id; it may still finish in the target org.
 
 Assets are saved one at a time. If an asset fails, the import stops and the error lists each asset in the file: saved (created or updated, with its id), failed, or not attempted (with --json, in the error's data as "saved" and "notSaved"). Nothing is rolled back. If some assets were saved, the command exits with code 68 (partial success) instead of 1. To retry, fix the cause and run the same command again with --overwrite, since the saved assets now exist; run it with --dry-run first to see what it will create and update.
 

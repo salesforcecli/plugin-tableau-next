@@ -1,3 +1,9 @@
+## [1.1.2](https://github.com/salesforcecli/plugin-tableau-next/compare/1.1.1...1.1.2) (2026-12-20)
+
+### Bug Fixes
+
+- **deps:** Bump @salesforce/sf-plugins-core from 13.0.10 to 13.0.15 ([d0fbae2](https://github.com/salesforcecli/plugin-tableau-next/commit/d0fbae289df18e04ec8b524e2d912a4a8229ff0e))
+
 ## [1.1.1](https://github.com/salesforcecli/plugin-tableau-next/compare/1.1.0...1.1.1) (2026-12-12)
 
 ### Bug Fixes

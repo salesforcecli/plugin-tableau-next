@@ -8,11 +8,13 @@ Exports the assets with one call to the source org's Tableau Next metadata expor
 
 Writes the zip file the export API returns, unchanged, as `export_<UTC yyyyMMdd'T'HHmmss'Z'>.zip` (with `-1`, `-2`... added if that file already exists). It holds a manifest and, for each asset, its create body and what it depends on. Anything the file's assets depend on that isn't in the file (a visualization's semantic model, a dashboard's visualizations and semantic models, or the base models a semantic model extends) must already exist in the target org; import checks these before writing anything.
 
-Name what to export with at least one asset flag: either --workspace on its own, or any of --dashboard, --visualization, and --semantic-model. Pass those three as many times as you like, and combine them: every asset named goes into the same call and the same file, up to 200 assets including dependencies.
+Name what to export with at least one asset flag: either --workspace on its own, or any of --dashboard, --visualization, --semantic-model, and --data-app. Pass those four as many times as you like, and combine them: every asset named goes into the same call and the same file, up to 200 assets including dependencies.
 
 With --with-dependencies, what the assets depend on is exported into the same file too, recursively: a dashboard's visualizations, the semantic models they use and the base models those extend. One import then brings them all and links them together. Models in any dataspace can be exported; the target org needs a dataspace with the same name and prefix. Partial models can't be exported.
 
 With --workspace, the file holds the dashboards, visualizations, and semantic models the workspace created, and what they depend on. Assets the workspace only references belong to another workspace, so they aren't exported, but the file lists them and the target org must already have them: import adds each to the destination workspace as Referenced. Import the file with --destination-workspace; the workspace must already exist in the target org.
+
+A Data App is exported from its latest published version, as its source files; drafts aren't copied. Apps with SQL or SObject sources can't be exported. Importing a Data App isn't supported by this plugin yet.
 
 # examples
 
@@ -35,6 +37,10 @@ With --workspace, the file holds the dashboards, visualizations, and semantic mo
 - Export one semantic model:
 
   <%= config.bin %> <%= command.id %> --source-org my-sbx --target-org my-prod --semantic-model Superstore_Sales
+
+- Export a Data App together with its semantic models:
+
+  <%= config.bin %> <%= command.id %> --source-org my-sbx --target-org my-prod --data-app Sales_Insights --with-dependencies
 
 - Export everything a workspace created, with what its assets use:
 
@@ -63,6 +69,10 @@ API name of a visualization to export. Repeat to export several.
 # flags.semantic-model.summary
 
 API name of a semantic model to export. Repeat to export several.
+
+# flags.data-app.summary
+
+API name of a Data App to export. Repeat to export several. Exports the published version; drafts aren't copied.
 
 # flags.workspace.summary
 

@@ -29,6 +29,8 @@ const PLURAL: Record<TableauAssetType, string> = { Visualization: 'visualization
 /** The `assetType` the workspace assets API names each type by. */
 const WORKSPACE_ASSET_TYPE: Record<AssetType, string> = {
   Dashboard: 'AnalyticsDashboard',
+  // A Data App is published as an AnalyticsDashboard row; it is never added as a reference.
+  DataApp: 'AnalyticsDashboard',
   Visualization: 'AnalyticsVisualization',
   SemanticModel: 'SemanticModel',
 };

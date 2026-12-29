@@ -24,8 +24,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * export saves as it is and import reads:
  *
  *   manifest.json
- *   {workspaces,dashboards,visualizations,semanticModels}/<apiName>/payload.json   the create body
- *   {workspaces,dashboards,visualizations,semanticModels}/<apiName>/metadata.json  label and dependencies
+ *   {workspaces,dashboards,visualizations,semanticModels,dataApps}/<apiName>/payload.json   the create body
+ *   {workspaces,dashboards,visualizations,semanticModels,dataApps}/<apiName>/metadata.json  label and dependencies
  *
  * Nothing is extracted to disk: entries are read in memory, and only the ones the manifest names.
  */
@@ -69,6 +69,7 @@ export const MANIFEST_ENTRY = 'manifest.json';
 const FOLDER: Record<ZipAssetType, string> = {
   Workspace: 'workspaces',
   Dashboard: 'dashboards',
+  DataApp: 'dataApps',
   Visualization: 'visualizations',
   SemanticModel: 'semanticModels',
 };
@@ -139,7 +140,7 @@ export async function readExportZip(bytes: Buffer): Promise<ExportZip> {
 }
 
 /**
- * The import model of a zip: one BundleAsset per dashboard, visualization and semantic model, in manifest
+ * The import model of a zip: one BundleAsset per dashboard, visualization, Data App and semantic model, in manifest
  * order (import sorts them), and the workspace if one was exported. The payload is the server's create body as is; import strips
  * what belongs to the source org when it writes.
  */

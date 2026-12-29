@@ -102,6 +102,11 @@ describe('metadataExport', () => {
       );
     });
 
+    it('names a Data App by its label', () => {
+      const error = mapped('INVALID_INPUT', "Exporting assets of type 'data app' isn't supported.");
+      expect(error.message).to.equal("Source org me@src.org can't export DataApp assets yet.");
+    });
+
     for (const message of [
       'Specify targetVersion as <API version>.<two-digit patch>, for example 68.07.',
       "targetVersion 68.09 is newer than this org's version 68.07.",

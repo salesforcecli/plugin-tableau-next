@@ -43,6 +43,7 @@ export const ASSET_TYPE = {
   SemanticModel: 'SemanticModel',
   Visualization: 'Visualization',
   Dashboard: 'Dashboard',
+  DataApp: 'DataApp',
   Workspace: 'Workspace',
 } as const satisfies Record<ExportAssetType, ExportAssetType>;
 
@@ -191,6 +192,7 @@ const TYPE_UNSUPPORTED = /^Exporting assets of type '([^']+)' isn't supported\.?
 const TYPE_BY_LABEL: Record<string, ExportAssetType> = {
   workspace: ASSET_TYPE.Workspace,
   dashboard: ASSET_TYPE.Dashboard,
+  'data app': ASSET_TYPE.DataApp,
   visualization: ASSET_TYPE.Visualization,
   'semantic model': ASSET_TYPE.SemanticModel,
 };

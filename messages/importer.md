@@ -1,3 +1,12 @@
+# error.DataAppImportUnsupported
+
+This file contains Data Apps, which this version of the plugin can't import, so nothing was written:
+%s
+
+# error.DataAppImportUnsupported.actions
+
+- Export again without the Data Apps. For a workspace, name its assets with --dashboard, --visualization and --semantic-model instead of --workspace.
+
 # error.WorkspaceNotFound
 
 Workspace "%s" was not found in the target org. Create it first, then run the import again.

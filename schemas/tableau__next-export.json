@@ -85,6 +85,10 @@
           "const": "SemanticModel"
         },
         {
+          "type": "string",
+          "const": "DataApp"
+        },
+        {
           "$ref": "#/definitions/TableauAssetType"
         }
       ]

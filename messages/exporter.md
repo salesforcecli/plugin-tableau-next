@@ -26,6 +26,10 @@ Workspace %s has no assets of its own to export.
 
 --workspace can't be combined with --dashboard, --visualization, or --semantic-model.
 
+# error.SharesUnsupportedType
+
+--include-shares is only supported for workspaces, dashboards, semantic models, and visualizations.
+
 # error.TooManyRequested
 
 %s assets were requested, but one export can hold at most %s.

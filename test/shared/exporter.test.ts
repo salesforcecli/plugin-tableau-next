@@ -183,6 +183,22 @@ describe('exportAssets', () => {
     expect(client.getAnalyticsVersion.called).to.be.false;
   });
 
+  it('does not send includeShares by default', async () => {
+    serve([{ type: 'Visualization', apiName: 'V1' }]);
+
+    await exportOne(client, 'Visualization', 'V1', at68);
+
+    expect(client.exportMetadata.firstCall.args[0]).to.not.have.property('includeShares');
+  });
+
+  it('with --include-shares sends includeShares=true in the request body', async () => {
+    serve([{ type: 'Visualization', apiName: 'V1' }]);
+
+    await exportOne(client, 'Visualization', 'V1', at68, { includeShares: true });
+
+    expect(client.exportMetadata.firstCall.args[0].includeShares).to.equal(true);
+  });
+
   it('with --with-dependencies asks the server for them in the same call and writes import order', async () => {
     serve([
       {

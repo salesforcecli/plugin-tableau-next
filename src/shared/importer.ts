@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import { Messages, SfError } from '@salesforce/core';
+import { JsonMap } from '@salesforce/ts-types';
 import { AssetRef, AssetType, Bundle, BundleAsset, importOrder } from './bundle.js';
 import { DebugLog, debugLog } from './debug.js';
 import { createNamedError } from './errors.js';
@@ -24,6 +25,7 @@ import {
   ImportApiError,
   ImportJob,
   ImportJobAsset,
+  SharePreview,
   importError,
   isJobDone,
   norm,
@@ -54,7 +56,16 @@ export type ImportAction =
   /** The destination workspace already has the referenced asset (Referenced or Created); left as it is. */
   | 'already-referenced';
 
-export type AssetResult = { type: AssetType; name: string; action: ImportAction; id?: string };
+export type AssetResult = {
+  type: AssetType;
+  name: string;
+  action: ImportAction;
+  id?: string;
+  /** Dry-run only: the server's preview of what it would do with the asset's shares. */
+  sharePreview?: SharePreview | null;
+  /** Real import only: the server's outcome for the asset's shares. */
+  shareOutcome?: JsonMap | null;
+};
 
 /** How long the import waits, and for how long between looks. Only tests change these. */
 export type ImportTiming = {
@@ -83,6 +94,8 @@ export type ImportOptions = {
    * it the import fails, before writing anything (and in a dry run too), listing every asset that exists.
    */
   overwrite: boolean;
+  /** Apply the file's shares to the assets the import creates. The server decides what to do on updates. */
+  applyShares?: boolean;
   /** The file's bytes: sent as they are. */
   zip: Buffer;
   /** Called with what the import is waiting for, to show the user. */
@@ -133,6 +146,7 @@ export async function importBundle(
     targetWorkspaceIdOrApiName: workspace.id,
     conflictMode: options.overwrite ? ('Upsert' as const) : ('CreateOnly' as const),
     validateOnly: options.dryRun,
+    ...(options.applyShares ? { applyShares: true } : {}),
   };
   options.progress?.(messages.getMessage('progress.starting'));
   const started = await startJob(client, options.zip, request, target, client.username);
@@ -207,6 +221,7 @@ async function startJob(
     targetWorkspaceIdOrApiName: string;
     conflictMode: 'CreateOnly' | 'Upsert';
     validateOnly: boolean;
+    applyShares?: boolean;
   },
   version: AnalyticsVersion,
   org: string
@@ -258,6 +273,17 @@ const sameAsset = (a: ImportJobAsset, b: { type: string; name: string }): boolea
 
 const isUpdate = (a: ImportJobAsset): boolean => norm(a.operation) === 'update';
 
+/** The share fields to keep on the result, only when applyShares was asked for. */
+function shareFields(r: ImportJobAsset, options: ImportOptions): Pick<AssetResult, 'sharePreview' | 'shareOutcome'> {
+  if (!options.applyShares) {
+    return {};
+  }
+  return {
+    ...(r.sharePreview !== undefined ? { sharePreview: r.sharePreview } : {}),
+    ...(r.shareOutcome !== undefined ? { shareOutcome: r.shareOutcome } : {}),
+  };
+}
+
 /**
  * The job as the plugin's result, in the file's order. A job that failed becomes an error (see jobError). The
  * assets a workspace only references come back as extra entries of the job (reference results).
@@ -290,13 +316,19 @@ function jobResults(
     }
     const update = isUpdate(r) || status === 'wouldupdate';
     if (options.dryRun) {
-      return { type: asset.type, name: asset.name, action: update ? 'would-update' : 'would-create' };
+      return {
+        type: asset.type,
+        name: asset.name,
+        action: update ? 'would-update' : 'would-create',
+        ...shareFields(r, options),
+      };
     }
     return {
       type: asset.type,
       name: asset.name,
       action: update ? 'updated' : 'created',
       ...(r.targetId ? { id: r.targetId } : {}),
+      ...shareFields(r, options),
     };
   });
   // Reference results (assets the workspace only references); not part of the file's own assets.

@@ -82,6 +82,9 @@ export default class TableauNextExport extends SfCommand<TableauNextExportResult
     'with-dependencies': Flags.boolean({
       summary: messages.getMessage('flags.with-dependencies.summary'),
     }),
+    'include-shares': Flags.boolean({
+      summary: messages.getMessage('flags.include-shares.summary'),
+    }),
     'api-version': Flags.orgApiVersion({
       summary: messages.getMessage('flags.api-version.summary'),
       description: messages.getMessage('flags.api-version.description'),
@@ -118,6 +121,7 @@ export default class TableauNextExport extends SfCommand<TableauNextExportResult
     this.spinner.start(messages.getMessage('progress.reading', [named]));
     const { zip, fileName, bundle, requested } = await exportAssets(source, targets, targetVersion, {
       withDependencies: flags['with-dependencies'],
+      includeShares: flags['include-shares'],
       apiVersion: flags['api-version'],
     });
     this.spinner.stop();

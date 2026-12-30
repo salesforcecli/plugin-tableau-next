@@ -368,6 +368,32 @@ describe('TableauClient requests', () => {
       expect(req.body.includes(zip)).to.equal(true);
     });
 
+    it('omits applyShares from the body by default', async () => {
+      request.resolves({ jobId: 'J1', status: 'Queued' });
+
+      await client.startMetadataImport(
+        zip,
+        { targetWorkspaceIdOrApiName: 'W', conflictMode: 'CreateOnly', validateOnly: false },
+        version
+      );
+
+      const text = (request.firstCall.args[0] as { body: Buffer }).body.toString('latin1');
+      expect(text).to.not.include('name="applyShares"');
+    });
+
+    it('with applyShares=true, adds the field to the multipart body', async () => {
+      request.resolves({ jobId: 'J1', status: 'Queued' });
+
+      await client.startMetadataImport(
+        zip,
+        { targetWorkspaceIdOrApiName: 'W', conflictMode: 'CreateOnly', validateOnly: false, applyShares: true },
+        version
+      );
+
+      const text = (request.firstCall.args[0] as { body: Buffer }).body.toString('latin1');
+      expect(text).to.include('name="applyShares"\r\n\r\ntrue\r\n');
+    });
+
     it('rejects with an ImportApiError that carries the server code', async () => {
       request.rejects(Object.assign(new Error('An import is already running.'), { errorCode: 'LIMIT_EXCEEDED' }));
       try {

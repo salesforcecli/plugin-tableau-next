@@ -72,6 +72,10 @@ API name of the workspace to export. Can't be combined with the other asset flag
 
 Also export what the assets depend on (visualizations, semantic models, base models), into the same file.
 
+# flags.include-shares.summary
+
+Include the assets' shares (who the asset is shared with) in the export file. Only supported when every asset being exported is a workspace, dashboard, semantic model, or visualization.
+
 # flags.api-version.summary
 
 Override the API version used for API requests made by this command.

@@ -137,11 +137,55 @@ describe('importBundle', () => {
       });
     }
 
+    it('omits applyShares from the request by default', async () => {
+      client.getMetadataImport.resolves(job('Succeeded', [ok(viz)]));
+      await importBundle(client, bundle([viz]), options);
+      expect(client.startMetadataImport.firstCall.args[1]).to.not.have.property('applyShares');
+    });
+
+    it('passes applyShares=true to the API when the option is set', async () => {
+      client.getMetadataImport.resolves(job('Succeeded', [ok(viz)]));
+      await importBundle(client, bundle([viz]), { ...options, applyShares: true });
+      expect(client.startMetadataImport.firstCall.args[1]).to.include({ applyShares: true });
+    });
+
     it('calls the API at the target version, capped by --api-version', async () => {
       client.getAnalyticsVersion.resolves({ major: 69, patch: 2 });
       client.getMetadataImport.resolves(job('Succeeded', [ok(viz)]));
       await importBundle(client, bundle([viz]), { ...options, apiVersion: '68.0' });
       expect(client.startMetadataImport.firstCall.args[2]).to.deep.equal({ major: 68, patch: 0 });
+    });
+  });
+
+  describe('share preview', () => {
+    const preview = {
+      resolvedUsers: [{ id: '005' }],
+      resolvedGroups: [],
+      unresolvedUsers: [{ email: 'missing@x.com', reason: 'NotFound' }],
+      unresolvedGroupDeveloperNames: [],
+      truncated: false,
+    };
+
+    it('passes sharePreview through on dry-run results when applyShares is set', async () => {
+      client.getMetadataImport.resolves(
+        job('Succeeded', [{ ...ok(viz), status: 'WouldCreate', sharePreview: preview }])
+      );
+      const [result] = await importBundle(client, bundle([viz]), { ...options, dryRun: true, applyShares: true });
+      expect(result.sharePreview).to.deep.equal(preview);
+    });
+
+    it('omits sharePreview on the result when applyShares is not set', async () => {
+      client.getMetadataImport.resolves(
+        job('Succeeded', [{ ...ok(viz), status: 'WouldCreate', sharePreview: preview }])
+      );
+      const [result] = await importBundle(client, bundle([viz]), { ...options, dryRun: true });
+      expect(result).to.not.have.property('sharePreview');
+    });
+
+    it('passes a null sharePreview through when applyShares is set (asset with no shares)', async () => {
+      client.getMetadataImport.resolves(job('Succeeded', [{ ...ok(viz), status: 'WouldCreate', sharePreview: null }]));
+      const [result] = await importBundle(client, bundle([viz]), { ...options, dryRun: true, applyShares: true });
+      expect(result.sharePreview).to.equal(null);
     });
   });
 

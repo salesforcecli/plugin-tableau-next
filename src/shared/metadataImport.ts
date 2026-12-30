@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import { Messages } from '@salesforce/core';
+import { JsonMap } from '@salesforce/ts-types';
 import { createNamedError } from './errors.js';
 import { ExportApiError } from './metadataExport.js';
 
@@ -52,9 +53,24 @@ export type ImportRequest = {
   targetWorkspaceIdOrApiName: string;
   conflictMode: ConflictMode;
   validateOnly: boolean;
+  /** Apply the file's shares to the assets the import creates. Omitted when false. */
+  applyShares?: boolean;
 };
 
 export type DataCloudDependency = { name?: string; type?: string; found?: string | boolean };
+
+/**
+ * What the server would do with the asset's shares in a dry-run import. Null when the asset has no shares to
+ * apply (for example, a workspace, or an update). The server returns this only when the import was called with
+ * applyShares=true and validateOnly=true. Inner arrays hold the server's raw records; the plugin only reads lengths.
+ */
+export type SharePreview = {
+  resolvedUsers?: JsonMap[];
+  resolvedGroups?: JsonMap[];
+  unresolvedUsers?: JsonMap[];
+  unresolvedGroupDeveloperNames?: string[];
+  truncated?: boolean;
+};
 
 /** One asset of a job: `Pending`, `Running`, `Succeeded`, `Failed`, `Skipped`, or in a dry run `WouldCreate` / `WouldUpdate`. */
 export type ImportJobAsset = {
@@ -68,6 +84,10 @@ export type ImportJobAsset = {
   errorCode?: string | null;
   message?: string | null;
   dataCloudDependencies?: DataCloudDependency[] | null;
+  /** Dry-run only: what the server would do with the asset's shares. Null when there's nothing to apply. */
+  sharePreview?: SharePreview | null;
+  /** Real import only: what the server did with the asset's shares. Shape not yet probed; passed through as-is. */
+  shareOutcome?: JsonMap | null;
 };
 
 /** The job: `Queued`, `Running`, `Succeeded` or `Failed`. */

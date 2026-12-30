@@ -14,6 +14,10 @@ Could not read the release version from /releaseVersion.jsp.
 
 Could not read export file %s: %s
 
+# error.NotAZip
+
+%s is not a zip file. Import takes the .zip file that "tableau-next export" writes. The .json files of earlier versions of the plugin are no longer read.
+
 # error.InvalidExportFile
 
 %s is not a valid tableau-next export file: %s.

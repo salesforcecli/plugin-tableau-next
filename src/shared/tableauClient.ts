@@ -13,12 +13,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { randomUUID } from 'node:crypto';
 import { Connection, Messages } from '@salesforce/core';
-import { AssetType, TableauAssetType } from './bundle.js';
+import { TableauAssetType } from './bundle.js';
 import { DebugLog, debugLog } from './debug.js';
 import { decodeHtmlEntities } from './convert.js';
 import { ExportApiError, ExportRequest, UNEXPECTED_RESPONSE } from './metadataExport.js';
-import { DataObjectType } from './sdmConvert.js';
+import {
+  ImportApiError,
+  ImportJob,
+  ImportRequest,
+  UNEXPECTED_RESPONSE as UNEXPECTED_IMPORT_RESPONSE,
+} from './metadataImport.js';
 import { AnalyticsVersion, apiVersionFor, parseReleaseName } from './version.js';
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
@@ -26,34 +32,15 @@ const sharedMessages = Messages.loadMessages('@salesforce/plugin-tableau-next', 
 
 const PLURAL: Record<TableauAssetType, string> = { Visualization: 'visualizations', Dashboard: 'dashboards' };
 
-/** The `assetType` the workspace assets API names each type by. */
-const WORKSPACE_ASSET_TYPE: Record<AssetType, string> = {
-  Dashboard: 'AnalyticsDashboard',
-  Visualization: 'AnalyticsVisualization',
-  SemanticModel: 'SemanticModel',
-};
-
 type Json = Record<string, unknown>;
 
 type Request = Parameters<Connection['request']>[0];
 
-const DATA_OBJECT_PATH: Record<DataObjectType, string> = {
-  Dlo: 'data-lake-objects',
-  Dmo: 'data-model-objects',
-  Cio: 'calculated-insights',
-};
-
-/**
- * Query of a semantic model write. Unmapped fields and external definitions are allowed, like the Data Kit
- * deploy. The model's own allowUnmapped is set by this query, not by the body, so it is taken from the body:
- * `false` is kept, and `true` is used when the file doesn't say (files from before the export carried it).
- */
-function semanticWriteQuery(body: Json): string {
-  return `allowUnmapped=${body.allowUnmapped === false ? 'false' : 'true'}&allowExternalDefinitions=true`;
-}
-
 /** The metadata-export API (release 264 or later), relative to the versioned REST base. */
 const METADATA_EXPORT_PATH = '/app-assets/action/metadata-export';
+
+/** The metadata-import API (release 264.17 or later), relative to the versioned REST base. The job is at `<path>/<jobId>`. */
+const METADATA_IMPORT_PATH = '/app-assets/action/metadata-import';
 
 /** Thin wrapper over the Tableau Next Connect REST API for one org. */
 export class TableauClient {
@@ -91,34 +78,6 @@ export class TableauClient {
     return this.request<Json>(this.assetUrl(type, idOrApiName, version));
   }
 
-  /** Like getAsset, but returns undefined when the asset doesn't exist. */
-  public async findAsset(type: TableauAssetType, apiName: string): Promise<Json | undefined> {
-    return orUndefined(() => this.getAsset(type, apiName));
-  }
-
-  public async createAsset(type: TableauAssetType, body: Json, version: AnalyticsVersion): Promise<Json> {
-    return this.request<Json>({
-      method: 'POST',
-      url: `${this.base(version)}/tableau/${PLURAL[type]}?minorVersion=${version.patch}`,
-      body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  public async updateAsset(
-    type: TableauAssetType,
-    apiName: string,
-    body: Json,
-    version: AnalyticsVersion
-  ): Promise<Json> {
-    return this.request<Json>({
-      method: 'PATCH',
-      url: this.assetUrl(type, apiName, version),
-      body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
   /**
    * One call to the metadata-export API (see metadataExport.ts). `apiVersion` is the source org's version: it
    * picks the REST version, which must be one that has the endpoint; `request.targetVersion` picks the read.
@@ -151,91 +110,71 @@ export class TableauClient {
     return Buffer.from(body, 'latin1');
   }
 
+  /**
+   * Starts an import: one multipart POST with the zip and the options. The server answers at once with the job
+   * (status `Queued`); nothing is written yet, not even in a dry run. `apiVersion` is the target org's version,
+   * which picks the REST version. Rejects with an ImportApiError, so a caller can tell a busy server
+   * (`LIMIT_EXCEEDED`) from a closed gate.
+   */
+  public async startMetadataImport(
+    zip: Buffer,
+    options: ImportRequest,
+    apiVersion: AnalyticsVersion
+  ): Promise<ImportJob> {
+    const boundary = `----tableau-next-${randomUUID()}`;
+    const field = (name: string, value: string): Buffer =>
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`, 'utf8');
+    const body = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="zipFile"; filename="import.zip"\r\nContent-Type: application/zip\r\n\r\n`,
+        'utf8'
+      ),
+      zip,
+      Buffer.from('\r\n', 'utf8'),
+      field('targetWorkspaceIdOrApiName', options.targetWorkspaceIdOrApiName),
+      field('conflictMode', options.conflictMode),
+      field('validateOnly', String(options.validateOnly)),
+      Buffer.from(`--${boundary}--\r\n`, 'utf8'),
+    ]);
+    let job: unknown;
+    try {
+      job = await this.request<unknown>({
+        method: 'POST',
+        url: `${this.base(apiVersion)}${METADATA_IMPORT_PATH}`,
+        body,
+        headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}`, Accept: 'application/json' },
+      });
+    } catch (e) {
+      throw ImportApiError.from(e);
+    }
+    return asJob(job);
+  }
+
+  /** The job's current state, with each asset's result once it has one. */
+  public async getMetadataImport(jobId: string, apiVersion: AnalyticsVersion): Promise<ImportJob> {
+    let job: unknown;
+    try {
+      job = await this.request<unknown>(`${this.base(apiVersion)}${METADATA_IMPORT_PATH}/${encodeURIComponent(jobId)}`);
+    } catch (e) {
+      throw ImportApiError.from(e);
+    }
+    return asJob(job);
+  }
+
   public async findWorkspace(idOrApiName: string): Promise<Json | undefined> {
     return orUndefined(() =>
       this.request<Json>(`${this.base()}/tableau/workspaces/${encodeURIComponent(idOrApiName)}`)
     );
   }
 
-  /**
-   * Every asset of a workspace, by id, with how the workspace uses it ('Created' or 'Referenced'). One call: the
-   * list has no paging and no filter.
-   */
-  public async getWorkspaceAssets(idOrApiName: string): Promise<Map<string, string>> {
-    const page = await this.request<{ workspaceAssets?: Array<{ assetId?: string; assetUsageType?: string }> }>(
-      `${this.base()}/tableau/workspaces/${encodeURIComponent(idOrApiName)}/assets`
-    );
-    const assets = new Map<string, string>();
-    for (const a of page.workspaceAssets ?? []) {
-      if (typeof a.assetId === 'string') {
-        assets.set(a.assetId, a.assetUsageType ?? '');
-      }
-    }
-    return assets;
-  }
-
-  /**
-   * Adds an asset that already exists to a workspace as Referenced. Answers 304 (DUPLICATE_VALUE) if the workspace
-   * already has the asset, in either usage; resolves to false then, true when it was added. The resource doesn't take `minorVersion`,
-   * so none is sent.
-   */
-  public async addReferencedAsset(workspaceIdOrApiName: string, type: AssetType, assetId: string): Promise<boolean> {
-    const body = await this.request<unknown>({
-      method: 'POST',
-      url: `${this.base()}/tableau/workspaces/${encodeURIComponent(workspaceIdOrApiName)}/assets`,
-      body: JSON.stringify({ assetId, assetType: WORKSPACE_ASSET_TYPE[type], assetUsageType: 'Referenced' }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-    // A 304 has no body: the workspace already had it.
-    return typeof body === 'object' && body !== null;
-  }
-
-  public async findSemanticModel(apiName: string): Promise<Json | undefined> {
-    return orUndefined(() => this.request<Json>(`${this.base()}/ssot/semantic/models/${encodeURIComponent(apiName)}`));
-  }
-
-  /** Unmapped fields and external definitions are allowed; allowUnmapped follows the body (see semanticWriteQuery). */
-  public async createSemanticModel(body: Json, version?: AnalyticsVersion): Promise<Json> {
-    return this.request<Json>({
-      method: 'POST',
-      url: `${this.base(version)}/ssot/semantic/models?${semanticWriteQuery(body)}`,
-      body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  /** Full-body PUT, as the Data Kit deploy does: replaces the structure too (PATCH only changes metadata). */
-  public async updateSemanticModel(apiName: string, body: Json, version?: AnalyticsVersion): Promise<Json> {
-    return this.request<Json>({
-      method: 'PUT',
-      url: `${this.semanticModelUrl(apiName, version)}?${semanticWriteQuery(body)}`,
-      body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  public async findDataSpace(name: string): Promise<Json | undefined> {
-    return orUndefined(() => this.request<Json>(`${this.base()}/ssot/data-spaces/${encodeURIComponent(name)}`));
-  }
-
-  /** A Data 360 table by developer name, or undefined when it doesn't exist. */
-  public async findDataObject(type: DataObjectType, name: string): Promise<Json | undefined> {
-    try {
-      return await this.request<Json>(`${this.base()}/ssot/${DATA_OBJECT_PATH[type]}/${encodeURIComponent(name)}`);
-    } catch (e) {
-      // DMOs and calculated insights answer ITEM_NOT_FOUND; a missing DLO answers INVALID_INPUT.
-      if (isNotFound(e) || (type === 'Dlo' && errorCodeOf(e) === 'INVALID_INPUT')) {
-        return undefined;
-      }
-      throw e;
-    }
-  }
-
   /** Every call goes through here, so the debug log shows each one: method, path, size, time and outcome. */
   private async request<T>(req: Request, options?: { encoding?: BufferEncoding }): Promise<T> {
     const method = typeof req === 'string' ? 'GET' : req.method ?? 'GET';
     const path = (typeof req === 'string' ? req : req.url).replace(this.instanceUrl, '');
-    const sent = typeof req !== 'string' && typeof req.body === 'string' ? `, sent ${req.body.length} bytes` : '';
+    const sent =
+      typeof req !== 'string' && (typeof req.body === 'string' || Buffer.isBuffer(req.body))
+        ? `, sent ${req.body.length} bytes`
+        : '';
     const start = Date.now();
     try {
       const result = await (options ? this.connection.request<T>(req, options) : this.connection.request<T>(req));
@@ -247,10 +186,6 @@ export class TableauClient {
     }
   }
 
-  private semanticModelUrl(apiName: string, version?: AnalyticsVersion): string {
-    return `${this.base(version)}/ssot/semantic/models/${encodeURIComponent(apiName)}`;
-  }
-
   private assetUrl(type: TableauAssetType, idOrApiName: string, version?: AnalyticsVersion): string {
     const query = version ? `?minorVersion=${version.patch}` : '';
     return `${this.base(version)}/tableau/${PLURAL[type]}/${encodeURIComponent(idOrApiName)}${query}`;
@@ -260,6 +195,15 @@ export class TableauClient {
   private base(version?: AnalyticsVersion): string {
     return `/services/data/v${version ? apiVersionFor(version) : this.connection.getApiVersion()}`;
   }
+}
+
+/** The import API's job, or an ImportApiError when the body isn't one (an older build of the endpoint, or a proxy page). */
+function asJob(body: unknown): ImportJob {
+  const job = body as Partial<ImportJob> | null;
+  if (typeof body !== 'object' || job === null || typeof job.jobId !== 'string' || typeof job.status !== 'string') {
+    throw new ImportApiError(UNEXPECTED_IMPORT_RESPONSE, 'The import API did not return a job.');
+  }
+  return job as ImportJob;
 }
 
 /** The call's result, or undefined when it fails with "not found". */

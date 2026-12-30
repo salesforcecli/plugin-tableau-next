@@ -46,7 +46,7 @@ the workspace only references live in another workspace and aren't exported; the
 target org must already have them. Import into an existing workspace with `--destination-workspace`: it
 then adds each of them to that workspace as Referenced.
 
-**Import** reads the zip (or a `.json` file written by earlier versions of the plugin) and checks
+**Import** reads the zip and checks
 everything before writing anything:
 
 1. The file's version is not newer than the target org.
@@ -255,8 +255,7 @@ USAGE
     [--api-version <value>] [--dry-run] [--overwrite]
 
 FLAGS
-  -f, --file=<value>                   (required) Export file created by "tableau-next export" (a .zip, or a .json from
-                                       earlier versions of the plugin).
+  -f, --file=<value>                   (required) Export file created by "tableau-next export" (a .zip).
   -o, --target-org=<value>             (required) Username or alias of the target org. Not required if the `target-org`
                                        configuration variable is already set.
       --api-version=<value>            Override the API version used for API requests made by this command.

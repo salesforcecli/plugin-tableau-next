@@ -69,18 +69,6 @@ describe('bundle validation', () => {
       expect(bundleProblem(bad)).to.match(problem);
     });
   }
-
-  it('keeps the parse error as the cause', async () => {
-    const path = join(await mkdtemp(join(tmpdir(), 'tn-')), 'broken.json');
-    await writeFile(path, '{not json');
-    try {
-      await readBundle(path);
-      expect.fail('expected InvalidExportFileError');
-    } catch (e) {
-      expect((e as SfError).name).to.equal('InvalidExportFileError');
-      expect((e as SfError).cause).to.be.instanceOf(SyntaxError);
-    }
-  });
 });
 
 describe('readBundle', () => {
@@ -166,26 +154,14 @@ describe('readBundle', () => {
     }
   });
 
-  it('still reads the JSON file earlier versions wrote', async () => {
-    const legacy = {
-      formatVersion: 1,
-      exportedAt: '2025-06-01T00:00:00Z',
-      source: { orgId: '00Dxx', instanceUrl: 'https://example.my.salesforce.com', analyticsVersion: '66.0' },
-      exportedAtVersion: '66.0',
-      assets: [asset],
-    };
-    const bundle = await readBundle(await tempFile('Sales_By_Category.json', JSON.stringify(legacy)));
-    expect(bundle).to.deep.equal(legacy);
-  });
-
-  it('reports a legacy JSON file that is not a bundle as InvalidExportFile', async () => {
-    const path = await tempFile('bad.json', JSON.stringify({ formatVersion: 2 }));
+  it('refuses a JSON file, saying only the zip is read', async () => {
+    const path = await tempFile('Sales_By_Category.json', JSON.stringify({ formatVersion: 1, assets: [asset] }));
     try {
       await readBundle(path);
-      expect.fail('expected InvalidExportFile');
+      expect.fail('expected InvalidExportFileError');
     } catch (e) {
       expect((e as SfError).name).to.equal('InvalidExportFileError');
-      expect((e as SfError).message).to.include(path);
+      expect((e as SfError).message).to.include(`${path} is not a zip file`);
     }
   });
 

@@ -44,10 +44,6 @@ Not saved:
 
 The updated assets now have the file's version. The ones not saved are unchanged: those that already existed keep their previous version, which may not work with what was just updated, until you run the import again.
 
-# partialImport.semanticModelsReplaced
-
-The updated semantic models were replaced in full: definitions in the target org that aren't in the file were removed.
-
 # partialImport.rerun
 
 Fix the cause, then run the same import again: the assets already saved are found in the destination workspace and updated in place, not created again, and the rest are created or updated. Pass --overwrite, since the saved ones now exist, or --dry-run first to preview.
@@ -71,6 +67,24 @@ You don't have permission to %s in the target org: %s.%s
 # error.ImportFailed
 
 Could not %s: %s.%s
+
+# info.jobId
+
+Import job id: %s
+
+# error.ImportFailedNoReason
+
+Could not %s. The import API did not say why. The asset probably already exists in the target org (possibly in another workspace), or something it depends on is missing there.
+
+# error.ImportFailedNoReason.actions
+
+- Run the same command again with --dry-run --overwrite. If the asset exists in the destination workspace, the dry run shows it as would-update, and you can run it without --dry-run to update it.
+- API names are unique across the org. If the asset is in another workspace, import into that workspace, or rename the asset in the source org.
+- If it is not that, check that what the asset depends on (visualizations, semantic models) exists in the target org, or export with --with-dependencies.
+
+# error.ImportFailedNoReason.readJob
+
+To see the job as the API reports it, read GET /services/data/v%s/app-assets/action/metadata-import/%s
 
 # error.AssetInOtherWorkspace
 
@@ -97,10 +111,6 @@ These dependencies are missing from the target org:
 %s
 Copy them to the target org first, using the same API names.
 
-# error.DataObjectLookupFailed
-
-Could not look up %s %s in the target org.
-
 # error.MissingDataObjects
 
 The semantic models read these Data 360 tables, which are missing from the target org:
@@ -118,3 +128,88 @@ Create the dataspace in the target org with the same name and prefix, and give y
 The exported workspace references these assets, which are missing from the target org, or you can't see them:
 %s
 Create them in the target org first, with the same API names, or share them with you. The import adds them to the workspace as Referenced.
+
+# progress.starting
+
+Sending the file to the target org
+
+# progress.job
+
+Import job %s (%s): %s of %s asset(s) done
+
+# error.ApiVersionTooLow
+
+--api-version %s is too low for import. The metadata import API needs %s or later.
+
+# error.ApiVersionTooLow.actions
+
+- Pass --api-version %s or later, or leave it out.
+
+# error.ImportFileTooLarge
+
+The file is too large to import: %s. The import API accepts at most %s MB and %s assets.
+
+# error.ImportFileTooLarge.actions
+
+- Export fewer assets, for example one dashboard without --with-dependencies, and import them in several steps.
+
+# error.ImportLimitExceeded
+
+The import API refused to start the import: %s.
+
+# error.ImportLimitExceeded.actions
+
+- If you have another import running in the target org, wait for it to finish, then run this one again.
+- If the message names an org-wide limit, try again later or ask an admin of the target org.
+
+# error.ImportTimeout
+
+Import job %s did not finish within %s minutes. It may still be running in the target org.
+
+# error.ImportTimeout.actions
+
+- Check the assets in the destination workspace before running the import again.
+
+# error.ImportPollFailed
+
+Lost track of import job %s: %s. It may still be running in the target org.
+
+# error.ImportPollFailed.actions
+
+- Check the assets in the destination workspace before running the import again.
+
+# error.UnexpectedImportResponse
+
+The import API's answer wasn't what the plugin expects: %s.
+
+# error.ImportApiMissing
+
+Target org %s doesn't have the Tableau Next metadata import API.
+
+# error.ImportApiMissing.actions
+
+- Import needs release 264.17 or later. For an older org, install the previous major version of this plugin: sf plugins install @salesforce/plugin-tableau-next@1
+
+# error.ImportNotEnabled
+
+The Tableau Next metadata import API isn't enabled in target org %s.
+
+# error.ImportNotEnabled.actions
+
+- Contact Salesforce Support to have it enabled for the org, or use the previous major version of this plugin: sf plugins install @salesforce/plugin-tableau-next@1
+
+# error.ImportResourceNotFound
+
+The import API couldn't find what it needs: %s.
+
+# error.ImportNotImplemented
+
+The target org can't import this yet: %s.
+
+# error.ImportRejected
+
+The target org rejected the file: %s
+
+# error.TableauNotEnabled
+
+Tableau Next isn't enabled in target org %s.

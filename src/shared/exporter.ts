@@ -57,10 +57,19 @@ export type ExportTarget = { type: ExportAssetType; apiName: string };
 export type ExportOptions = {
   /** Also export what the asset depends on (recursively), into the same file. */
   withDependencies?: boolean;
+  /** Include the assets' shares in the file. Only valid when every requested asset is a shareable type. */
+  includeShares?: boolean;
   /** `--api-version`: caps both the version read at and the REST version of the export call. */
   apiVersion?: string;
   debug?: DebugLog;
 };
+
+const SHAREABLE_TYPES: ReadonlySet<ExportAssetType> = new Set([
+  ASSET_TYPE.Workspace,
+  ASSET_TYPE.Dashboard,
+  ASSET_TYPE.SemanticModel,
+  ASSET_TYPE.Visualization,
+]);
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
 const messages = Messages.loadMessages('@salesforce/plugin-tableau-next', 'exporter');
@@ -128,15 +137,11 @@ export async function exportAssets(
     )} with REST v${apiVersionFor(callVersion)}`
   );
 
-  const request: ExportRequest = {
-    targetVersion: formatAnalyticsVersion(version),
-    includeDependencies: isWorkspace || Boolean(options.withDependencies),
-    assets: assets.map(({ apiName, type }) => ({ apiName, type })),
-  };
+  const request = buildRequest(version, isWorkspace, options, assets);
   debug(
     `Exporting ${assets.map((a) => `${a.type} ${a.apiName}`).join(', ')} in one call${
       request.includeDependencies ? ', with dependencies' : ''
-    }`
+    }${request.includeShares ? ', with shares' : ''}`
   );
   let zip: Buffer;
   try {
@@ -187,6 +192,23 @@ export async function exportAssets(
     fileName: exportZipFileName(parsed.manifest.exportedDate),
     bundle,
     requested,
+  };
+}
+
+function buildRequest(
+  version: AnalyticsVersion,
+  isWorkspace: boolean,
+  options: ExportOptions,
+  assets: ExportTarget[]
+): ExportRequest {
+  if (options.includeShares && !assets.every((a) => SHAREABLE_TYPES.has(a.type))) {
+    throw messages.createError('error.SharesUnsupportedType');
+  }
+  return {
+    targetVersion: formatAnalyticsVersion(version),
+    includeDependencies: isWorkspace || Boolean(options.withDependencies),
+    ...(options.includeShares ? { includeShares: true } : {}),
+    assets: assets.map(({ apiName, type }) => ({ apiName, type })),
   };
 }
 

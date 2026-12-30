@@ -52,6 +52,10 @@ Check everything and report what would be created or updated, without writing. F
 
 Update assets that already exist in the destination workspace. Without it, the import fails if any of them exists.
 
+# flags.apply-shares.summary
+
+Apply the shares carried in the file to the assets the import creates. Has no effect on assets being updated.
+
 # progress.checking
 
 Checking the target org

@@ -52,6 +52,7 @@ export const ASSET_USAGE = { Created: 'Created', Referenced: 'Referenced' } as c
 export type ExportRequest = {
   targetVersion?: string;
   includeDependencies?: boolean;
+  includeShares?: boolean;
   assets: Array<{ apiName: string; type: ExportAssetType }>;
 };
 

@@ -36,6 +36,28 @@
         },
         "id": {
           "type": "string"
+        },
+        "sharePreview": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SharePreview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dry-run only: the server's preview of what it would do with the asset's shares."
+        },
+        "shareOutcome": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/JsonMap"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Real import only: the server's outcome for the asset's shares."
         }
       },
       "required": ["type", "name", "action"],
@@ -69,6 +91,92 @@
         "would-reference",
         "already-referenced"
       ]
+    },
+    "SharePreview": {
+      "type": "object",
+      "properties": {
+        "resolvedUsers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/JsonMap"
+          }
+        },
+        "resolvedGroups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/JsonMap"
+          }
+        },
+        "unresolvedUsers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/JsonMap"
+          }
+        },
+        "unresolvedGroupDeveloperNames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What the server would do with the asset's shares in a dry-run import. Null when the asset has no shares to apply (for example, a workspace, or an update). The server returns this only when the import was called with applyShares=true and validateOnly=true. Inner arrays hold the server's raw records; the plugin only reads lengths."
+    },
+    "JsonMap": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/Optional%3CAnyJson%3E"
+      },
+      "properties": {},
+      "description": "Any JSON-compatible object."
+    },
+    "Optional<AnyJson>": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/AnyJson"
+        },
+        {
+          "not": {}
+        }
+      ],
+      "description": "A union type for either the parameterized type `T` or `undefined` -- the opposite of  {@link  NonOptional  } ."
+    },
+    "AnyJson": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/JsonPrimitive"
+        },
+        {
+          "$ref": "#/definitions/JsonCollection"
+        }
+      ],
+      "description": "Any valid JSON value."
+    },
+    "JsonPrimitive": {
+      "type": ["null", "boolean", "number", "string"],
+      "description": "Any valid JSON primitive value."
+    },
+    "JsonCollection": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/JsonMap"
+        },
+        {
+          "$ref": "#/definitions/JsonArray"
+        }
+      ],
+      "description": "Any valid JSON collection value."
+    },
+    "JsonArray": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AnyJson"
+      },
+      "description": "Any JSON-compatible array."
     }
   }
 }

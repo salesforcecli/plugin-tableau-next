@@ -17,6 +17,7 @@ import { SfCommand, Flags } from '@salesforce/sf-plugins-core';
 import { Messages } from '@salesforce/core';
 import { readBundleFile } from '../../shared/bundle.js';
 import { AssetResult, importBundle } from '../../shared/importer.js';
+import { SharePreview } from '../../shared/metadataImport.js';
 import { TableauClient } from '../../shared/tableauClient.js';
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
@@ -49,6 +50,7 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
     }),
     'dry-run': Flags.boolean({ summary: messages.getMessage('flags.dry-run.summary'), default: false }),
     overwrite: Flags.boolean({ summary: messages.getMessage('flags.overwrite.summary'), default: false }),
+    'apply-shares': Flags.boolean({ summary: messages.getMessage('flags.apply-shares.summary'), default: false }),
   };
 
   public async run(): Promise<TableauNextImportResult> {
@@ -65,6 +67,7 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
       dryRun: flags['dry-run'],
       apiVersion: flags['api-version'],
       overwrite: flags.overwrite,
+      applyShares: flags['apply-shares'],
       zip: bytes,
       onJob: (id) => {
         jobId = id;
@@ -76,7 +79,13 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
     this.spinner.stop();
 
     this.table({
-      data: assets.map((a) => ({ Type: a.type, Name: a.name, Action: a.action, Id: a.id ?? '' })),
+      data: assets.map((a) => ({
+        Type: a.type,
+        Name: a.name,
+        Action: a.action,
+        Id: a.id ?? '',
+        ...(flags['apply-shares'] ? { Shares: shareSummary(a.sharePreview) } : {}),
+      })),
     });
     this.log(messages.getMessage('info.jobId', [jobId]));
     if (flags['dry-run']) {
@@ -85,4 +94,20 @@ export default class TableauNextImport extends SfCommand<TableauNextImportResult
     this.log(); // and after the last
     return { dryRun: flags['dry-run'], jobId, assets };
   }
+}
+
+/** "N resolved, M unresolved", dropping clauses with zero, or '' when there's nothing to preview. */
+function shareSummary(preview: SharePreview | null | undefined): string {
+  if (!preview) {
+    return '';
+  }
+  const resolved = (preview.resolvedUsers ?? []).length + (preview.resolvedGroups ?? []).length;
+  const unresolved = (preview.unresolvedUsers ?? []).length + (preview.unresolvedGroupDeveloperNames ?? []).length;
+  if (resolved === 0 && unresolved === 0) {
+    return '';
+  }
+  const parts: string[] = [];
+  if (resolved > 0) parts.push(`${resolved} resolved`);
+  if (unresolved > 0) parts.push(`${unresolved} unresolved`);
+  return parts.join(', ');
 }

@@ -1,3 +1,9 @@
+## [1.1.5](https://github.com/salesforcecli/plugin-tableau-next/compare/1.1.4...1.1.5) (2027-01-01)
+
+### Bug Fixes
+
+- **deps:** Bump ws from 8.23.1 to 8.23.4 ([0fd7601](https://github.com/salesforcecli/plugin-tableau-next/commit/0fd76013fdeacecab258c9737059e173f32a402e))
+
 ## [1.1.4](https://github.com/salesforcecli/plugin-tableau-next/compare/1.1.3...1.1.4) (2027-01-01)
 
 ### Bug Fixes

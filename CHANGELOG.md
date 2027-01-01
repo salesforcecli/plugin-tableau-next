@@ -1,3 +1,9 @@
+## [1.1.4](https://github.com/salesforcecli/plugin-tableau-next/compare/1.1.3...1.1.4) (2027-01-01)
+
+### Bug Fixes
+
+- **deps:** Bump @isaacs/nonrecursive-glob-match from 1.1.0 to 1.1.15 ([7dd897c](https://github.com/salesforcecli/plugin-tableau-next/commit/7dd897cb1500511d926e04ff1bd642d65bbd895e))
+
 ## [1.1.3](https://github.com/salesforcecli/plugin-tableau-next/compare/1.1.2...1.1.3) (2026-12-26)
 
 ### Bug Fixes

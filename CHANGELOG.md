@@ -1,3 +1,9 @@
+## [1.1.6](https://github.com/salesforcecli/plugin-tableau-next/compare/1.1.5...1.1.6) (2027-01-02)
+
+### Bug Fixes
+
+- **deps:** Bump js-yaml from 3.15.2 to 3.15.3 ([7105927](https://github.com/salesforcecli/plugin-tableau-next/commit/71059277d676793ad1ac4fe4ae7af1aae7b7507b))
+
 ## [1.1.5](https://github.com/salesforcecli/plugin-tableau-next/compare/1.1.4...1.1.5) (2027-01-01)
 
 ### Bug Fixes
